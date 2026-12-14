@@ -17,8 +17,8 @@ jiff = "0.2.38"
 libc = "0.2.190"
 nightcap-core = { path = "crates/core" }
 nightcap-protocol = { path = "crates/protocol" }
-serde = "1.0.229"
-serde_json = "1.0.154"
+serde = "1.0.230"
+serde_json = "1.0.157"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 toml = "1.1.8"
