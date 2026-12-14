@@ -1,4 +1,6 @@
+/* <nightcap-night-shift>, the page under its own Night Shift. */
 .page {
+	display: block;
 	position: relative;
 	min-height: 100vh;
 	overflow: hidden;

@@ -72,3 +72,8 @@ The app is a native Mac app and looks like one; this book's web look stays on th
 - The menu-bar moons (`Icons/`, from the app's asset catalog) mean Night Shift on (filled), off (outline) and forced off (outline with a "z"). They're macOS template images, drawn in black.
 - Check states use the app's shapes: circle-check, triangle with "!", x-circle, minus-circle (see `StateMark`).
 - Draw any other glyph to match the moons: a 24 grid, 2px strokes, round joins. No emoji.
+
+## Components
+
+- The components are the site's: `components/bundle.js` is its Solid components, with the custom elements that give them their behaviour and the Solid they run on, `components/bundle.css` its stylesheet, and `components/index.d.ts` their types, all built by `pnpm --dir site bundle`. Change a component in `site/src/components/` and build again, never in the bundle. Each `preview.html` mounts them with the bundle's `render` and `h`.
+- On a page of your own, load `components/bundle.css`, then `components/bundle.js`, which needs no other library, and mount a component with the bundle's own `render` and `h`: `Nightcap.render(Nightcap.h(Nightcap.Button, { primary: true, href: "/" }, "Download for Mac"), element)`. They are Solid components, not React ones: they can't go inside a React tree or be written as React JSX, and an element `h` returns is a DOM node, so placing it a second time moves it.

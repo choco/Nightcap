@@ -1,16 +1,24 @@
-# TypeScript, React and CSS
+# TypeScript, Solid and CSS
 
 ## Tooling
 
-- **Type checking:** TypeScript runs in strict mode, with `tsc -b` in CI.
+- **Type checking:** TypeScript runs in strict mode, with `pnpm typecheck` in CI.
 - **Lint and format:** Biome, with its recommended rules. CI runs `biome ci`.
 - **Dependencies** are pinned to exact versions at least two weeks old.
   - pnpm's `minimumReleaseAge` enforces the age for transitive dependencies too.
 
-## React
+## Solid and custom elements
 
-- **Hydration:** a prerendered page hydrates into the same markup it was built with.
-- **The visitor's clock, locale and window** apply after hydration, by changing text or transforms, never layout.
+- **Rendering:** a Solid component runs once, when Astro builds the page, and nothing hydrates.
+- **Props:** a component reads its props as `props.<name>`, never destructured, so they stay live where the components run in the browser, as in the design system's previews; `omit` takes some out to spread the rest.
+- **Style objects** take CSS's own property names, in kebab case, and their units: `{ "margin-top": "8px" }`.
+- **A drawing placed more than once** is a function returning JSX. In the browser a JSX element is a DOM node, and placing it a second time moves it.
+- **Behaviour** is a custom element's, in `<Component>.element.ts` beside the component that renders it.
+  - What it changes is markup: a data attribute, an ARIA state, `hidden` or text. CSS styles each state, and no element needs another module's classes.
+  - The component renders every alternative an element can show, all but the one the page arrives with `hidden`, and the element shows another by toggling `hidden`.
+  - A wrapper an element needs only for its behaviour is `display: contents`, so the layout is its children's.
+  - An element can read the page's styles as it connects: the elements are defined once the page has loaded.
+- **The visitor's clock, locale and window** apply in an element, by changing text or transforms, never layout.
 
 ## CSS
 

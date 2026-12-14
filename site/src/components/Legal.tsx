@@ -1,12 +1,10 @@
-import type { ReactNode } from "react";
-import { cx } from "../lib/cx";
-import { useBodyEdge } from "../lib/edge";
+import type { JSX } from "@solidjs/web";
 import layout from "../styles/layout.module.css";
+import { BodyEdge } from "./BodyEdge";
 import { Footer } from "./Footer";
 import styles from "./Legal.module.css";
 import { Wordmark } from "./Wordmark";
 
-// Fixed, so the prerendered date and the hydrated one match wherever the page is read.
 const day = new Intl.DateTimeFormat("en-GB", {
 	dateStyle: "long",
 	timeZone: "UTC",
@@ -15,39 +13,36 @@ const day = new Intl.DateTimeFormat("en-GB", {
 /** A page of text beside the home page, such as the privacy policy, the terms or the changelog:
  *  the wordmark, the title and its lead under the sky, then the text on the ground, and the
  *  footer. `updated` is the day the text last changed, as YYYY-MM-DD, for a page that says so. */
-export function Legal({
-	title,
-	lead,
-	updated,
-	children,
-}: {
+export function Legal(props: {
 	title: string;
 	lead: string;
 	updated?: string;
-	children: ReactNode;
+	children: JSX.Element;
 }) {
-	useBodyEdge();
 	return (
-		<div className={styles.page}>
-			<header className={styles.sky}>
-				<div className={layout.column}>
-					<div className={styles.nav}>
+		<div class={styles.page}>
+			<BodyEdge />
+			<header class={styles.sky}>
+				<div class={layout.column}>
+					<div class={styles.nav}>
 						<Wordmark href="/" />
 					</div>
-					<div className={styles.heading}>
-						<h1 className={cx("display-l", styles.title)}>{title}</h1>
-						<p className={cx("lead", styles.lead)}>{lead}</p>
-						{updated && (
-							<p className={styles.updated}>
+					<div class={styles.heading}>
+						<h1 class={["display-l", styles.title]}>{props.title}</h1>
+						<p class={["lead", styles.lead]}>{props.lead}</p>
+						{props.updated && (
+							<p class={styles.updated}>
 								Last updated{" "}
-								<time dateTime={updated}>{day.format(new Date(updated))}</time>
+								<time datetime={props.updated}>
+									{day.format(new Date(props.updated))}
+								</time>
 							</p>
 						)}
 					</div>
 				</div>
 			</header>
-			<main className={layout.column}>
-				<article className={styles.text}>{children}</article>
+			<main class={layout.column}>
+				<article class={styles.text}>{props.children}</article>
 				<Footer />
 			</main>
 		</div>

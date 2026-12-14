@@ -1,40 +1,29 @@
-import type { HTMLAttributes, ReactNode } from "react";
-import { cx } from "../lib/cx";
+import type { JSX } from "@solidjs/web";
+import { omit } from "solid-js";
 import styles from "./Section.module.css";
 
 /** One of the page's sections, ruled off from the one above. */
-export function Section({ className, ...rest }: HTMLAttributes<HTMLElement>) {
+export function Section(props: JSX.HTMLAttributes<HTMLElement>) {
+	const section = omit(props, "class");
 	return (
 		<section
-			className={cx(styles.section, className)}
+			class={[styles.section, props.class]}
 			data-lens-section
-			{...rest}
+			{...section}
 		/>
 	);
 }
 
-export function SectionText({
-	className,
-	children,
-}: {
-	className?: string;
-	children: ReactNode;
-}) {
-	return <p className={cx("body", styles.text, className)}>{children}</p>;
+export function SectionText(props: { class?: string; children: JSX.Element }) {
+	return <p class={["body", styles.text, props.class]}>{props.children}</p>;
 }
 
 /** A section's headline beside its text, the text dropping under it where they don't fit. */
-export function SplitHeading({
-	title,
-	children,
-}: {
-	title: string;
-	children: ReactNode;
-}) {
+export function SplitHeading(props: { title: string; children: JSX.Element }) {
 	return (
-		<div className={styles.split} data-doodle-clear="12">
-			<h2 className={styles.splitTitle}>{title}</h2>
-			<SectionText className={styles.splitText}>{children}</SectionText>
+		<div class={styles.split} data-doodle-clear="12">
+			<h2 class={styles.splitTitle}>{props.title}</h2>
+			<SectionText class={styles.splitText}>{props.children}</SectionText>
 		</div>
 	);
 }

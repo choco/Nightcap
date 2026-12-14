@@ -82,6 +82,10 @@
 		font-size: 13px;
 	}
 }
+/* <nightcap-switch>, around the switch, which lays out as the nav's own. */
+.host {
+	display: contents;
+}
 .switch {
 	display: inline-flex;
 	height: 36px;

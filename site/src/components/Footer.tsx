@@ -1,78 +1,6 @@
-import { type ReactNode, useEffect, useState } from "react";
 import { REPO } from "../data/repo";
-import { THEME_KEY } from "../pages";
 import styles from "./Footer.module.css";
-import { Outline } from "./icons";
-import { MOON, RAYS } from "./outlines";
-
-type Theme = "system" | "light" | "dark";
-
-const THEMES: { theme: Theme; label: string; glyph: ReactNode }[] = [
-	{
-		theme: "system",
-		label: "Match the system",
-		glyph: (
-			<>
-				<circle cx="12" cy="12" r="8" />
-				<path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" />
-			</>
-		),
-	},
-	{
-		theme: "light",
-		label: "Light",
-		glyph: (
-			<>
-				<circle cx="12" cy="12" r="4.2" />
-				<path d={RAYS} />
-			</>
-		),
-	},
-	{ theme: "dark", label: "Dark", glyph: <path d={MOON} /> },
-];
-
-/** The appearance: the system's, unless this switch chose one, remembered on this device.
- *  The page's head (src/pages.ts) applies a remembered choice before the first paint. */
-function ThemeSwitch() {
-	// The server can't know the visitor's choice, so the page hydrates as "system" and then reads
-	// the one the head applied.
-	const [choice, setChoice] = useState<Theme>("system");
-	useEffect(() => {
-		const applied = document.documentElement.dataset.theme;
-		if (applied === "light" || applied === "dark") setChoice(applied);
-	}, []);
-	const choose = (theme: Theme) => {
-		setChoice(theme);
-		const root = document.documentElement;
-		if (theme === "system") delete root.dataset.theme;
-		else root.dataset.theme = theme;
-		try {
-			if (theme === "system") localStorage.removeItem(THEME_KEY);
-			else localStorage.setItem(THEME_KEY, theme);
-		} catch {
-			// Without storage, the choice lasts until the page is left.
-		}
-	};
-	return (
-		<fieldset className={styles.switch} aria-label="Appearance">
-			{THEMES.map(({ theme, label, glyph }) => (
-				<button
-					key={theme}
-					className={styles.theme}
-					type="button"
-					aria-label={label}
-					title={label}
-					aria-pressed={choice === theme}
-					onClick={() => choose(theme)}
-				>
-					<Outline width="17" height="17" strokeWidth="1.7">
-						{glyph}
-					</Outline>
-				</button>
-			))}
-		</fieldset>
-	);
-}
+import { ThemeSwitch } from "./ThemeSwitch";
 
 const LINKS = [
 	["GitHub", REPO],
@@ -85,8 +13,8 @@ const LINKS = [
 
 export function Footer() {
 	return (
-		<footer className={styles.footer} data-doodle-clear="12">
-			<span className={styles.credit}>
+		<footer class={styles.footer} data-doodle-clear="12">
+			<span class={styles.credit}>
 				Made with
 				<svg
 					viewBox="0 0 24 24"
@@ -94,8 +22,8 @@ export function Footer() {
 					height="16"
 					fill="none"
 					stroke="var(--moon-text)"
-					strokeWidth="1.8"
-					strokeLinejoin="round"
+					stroke-width="1.8"
+					stroke-linejoin="round"
 					role="img"
 					aria-label="love"
 				>
@@ -103,12 +31,12 @@ export function Footer() {
 				</svg>
 				<span>
 					by{" "}
-					<a className={styles.link} href="https://choco.me">
+					<a class={styles.link} href="https://choco.me">
 						choco
 					</a>
 				</span>
 				<svg
-					className={styles.bar}
+					class={styles.bar}
 					viewBox="0 0 30 44"
 					width="24"
 					height="35"
@@ -123,7 +51,7 @@ export function Footer() {
 							<path
 								d="M15 2v20M4 9.2h22M4 16h22"
 								stroke="#000"
-								strokeWidth="1.4"
+								stroke-width="1.4"
 							/>
 						</mask>
 					</defs>
@@ -151,15 +79,15 @@ export function Footer() {
 					<rect x="3" y="29.5" width="24" height="6" fill="var(--choco-band)" />
 				</svg>
 			</span>
-			<span className={styles.links}>
+			<span class={styles.links}>
 				{LINKS.map(([label, href]) => (
-					<a key={href} className={styles.link} href={href}>
+					<a class={styles.link} href={href}>
 						{label}
 					</a>
 				))}
 			</span>
-			<span className={styles.year}>© 2026</span>
-			<ThemeSwitch />
+			<span class={styles.year}>© 2026</span>
+			<ThemeSwitch class={styles.switch} />
 		</footer>
 	);
 }

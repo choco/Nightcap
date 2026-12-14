@@ -27,7 +27,7 @@
 	box-shadow: 0 0 0 2px var(--line-strong);
 	transition: transform 220ms var(--ease-spring);
 }
-.marker.on {
+.marker[data-on] {
 	background: var(--moon);
 	box-shadow: 0 0 0 2px var(--moon-text);
 	transform: scale(1.35);
@@ -43,6 +43,11 @@
 	}
 }
 
+/* <nightcap-evening>, around the sky, the moments and what they do, which lay out as the
+   section's own. */
+.host {
+	display: contents;
+}
 .evening {
 	display: flex;
 	flex-direction: column;

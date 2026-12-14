@@ -1,9 +1,9 @@
-import { cx } from "../lib/cx";
 import styles from "./Tint.module.css";
 
-export function Tint({ on }: { on: boolean }) {
+/** Night Shift's warmth over a drawn screen, while `data-on` (`on`, as first drawn). */
+export function Tint(props: { on: boolean }) {
 	return (
-		<div className={cx(styles.tint, on && styles.on)} aria-hidden="true">
+		<div class={styles.tint} data-tint data-on={props.on} aria-hidden="true">
 			<span />
 			<span />
 		</div>

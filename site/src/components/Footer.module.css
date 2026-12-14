@@ -40,30 +40,6 @@
 }
 .switch {
 	grid-area: switch;
-	display: inline-flex;
-	gap: 2px;
-	border-radius: var(--radius-pill);
-	padding: 3px;
-	box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-.theme {
-	display: inline-flex;
-	height: 30px;
-	width: 34px;
-	cursor: pointer;
-	align-items: center;
-	justify-content: center;
-	border-radius: var(--radius-pill);
-	color: var(--ink-muted);
-}
-@media (hover: hover) {
-	.theme:hover {
-		color: var(--ink);
-	}
-}
-.theme[aria-pressed="true"] {
-	background-color: var(--surface);
-	color: var(--ink);
 }
 
 @media (width >= 561px) {

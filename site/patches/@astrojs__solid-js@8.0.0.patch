@@ -1,0 +1,33 @@
+diff --git a/dist/index.js b/dist/index.js
+index 157e39a95c11d50ed000b1a02c44bb7b298e0280..d25595d13f058f779075511a05a0fba4da6ddd5b 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1,3 +1,5 @@
++import { rm, rmdir } from "node:fs/promises";
++import { join } from "node:path";
+ import { fileURLToPath } from "node:url";
+ import { reexportRenderer } from "@astrojs/internal-helpers/renderer";
+ import solidRenderer from "@astrojs/solid-js-renderer";
+@@ -72,6 +74,22 @@ export default function(options = {}) {
+ 				addRenderer(fromRendererPackage(solidRenderer()));
+ 				updateConfig({ vite: getViteConfiguration(options, manifestSource) });
+ 			},
++			"astro:build:done": async () => {
++				// The client build wrote .vite/manifest.json for the render alone,
++				// which has read it by now (the registry, or the copy persisted
++				// beside the server bundle). Astro removes only the manifests it
++				// enabled itself, so this one would ship with the site. The folder
++				// goes too once nothing else is left in it.
++				await Promise.all(manifestSource.clientDirs.map(async (dir) => {
++					const viteDir = join(dir, ".vite");
++					await rm(join(viteDir, "manifest.json"), { force: true });
++					try {
++						await rmdir(viteDir);
++					} catch (error) {
++						if (error.code !== "ENOENT" && error.code !== "ENOTEMPTY") throw error;
++					}
++				}));
++			},
+ 			"astro:config:done": ({ logger, config }) => {
+ 				// Where the client build's `.vite/manifest.json` will land. For
+ 				// `output: 'server'` client assets go to `build.client`; for static

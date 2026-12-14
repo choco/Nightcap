@@ -29,7 +29,11 @@
 	display: inline-flex;
 	gap: 10px;
 }
-/* A key's side stays put, and its cap sinks over it. */
+/* <nightcap-shortcut>, around the cards and the keys, which lay out as the section's own. */
+.host {
+	display: contents;
+}
+/* A key's side stays put, and its cap sinks over it, down while pressed (`data-down`). */
 .key {
 	position: relative;
 	display: inline-flex;
@@ -66,7 +70,7 @@
 		font-size: 17px;
 	}
 }
-.cap.down {
+.cap[data-down] {
 	translate: 0 3px;
 }
 .hint {
@@ -76,8 +80,8 @@
 	color: var(--ink-muted);
 }
 
-/* A move's card. Lit, its ring and its icon's colours fade in as layers over it, by opacity
-   alone. */
+/* A move's card. Lit (`data-lit`), its ring and its icon's colours fade in as layers over it, by
+   opacity alone. */
 .card {
 	position: relative;
 	isolation: isolate;
@@ -102,7 +106,7 @@
 		var(--shadow-lift);
 	transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
-.card.lit::after {
+.card[data-lit]::after {
 	opacity: 1;
 }
 .caption {
@@ -138,7 +142,7 @@
 	opacity: 0;
 	transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
-.card.lit .litIcon {
+.card[data-lit] .litIcon {
 	opacity: 1;
 }
 .text {

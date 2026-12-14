@@ -1,5 +1,9 @@
 /* The page under Night Shift, with the true-colour circle cut out of it, and the ring around the
    circle, of radius --lr. Lens places them with --lx and --ly, and glides or steers them there. */
+/* <nightcap-lens>, around the tint and the ring, which lay over the page itself. */
+.host {
+	display: contents;
+}
 .tint,
 .ring {
 	--lr: min(140px, 30vw);
@@ -35,7 +39,7 @@
 .ring[data-steered] {
 	transition: none;
 }
-/* What Lens sways (Lens.tsx), across and then down. */
+/* What the lens sways (Lens.element.ts), across and then down. */
 .sway {
 	position: absolute;
 	left: 0;
@@ -117,17 +121,17 @@
 
 /* Night Shift off, the page's switch or a tap of the shortcut, lifts both; a peek, a hold of
    the shortcut, lifts them at once and brings them back quickly. */
-:global([data-shift="off"]) > .tint,
-:global([data-shift="off"]) > .ring {
+:global([data-shift="off"]) .tint,
+:global([data-shift="off"]) .ring {
 	opacity: 0;
 }
-:global([data-peek="peeking"]) > .tint,
-:global([data-peek="peeking"]) > .ring {
+:global([data-peek="peeking"]) .tint,
+:global([data-peek="peeking"]) .ring {
 	opacity: 0;
 	transition-duration: 90ms;
 }
-:global([data-peek="returning"]) > .tint,
-:global([data-peek="returning"]) > .ring {
+:global([data-peek="returning"]) .tint,
+:global([data-peek="returning"]) .ring {
 	transition-duration: 200ms;
 }
 @media (prefers-reduced-motion: reduce) {

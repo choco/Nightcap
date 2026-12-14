@@ -2,10 +2,10 @@ import { Desk } from "./Desk";
 import styles from "./How.module.css";
 import { Section, SectionText } from "./Section";
 
-export function How({ shiftOn }: { shiftOn: boolean }) {
+export function How() {
 	return (
-		<Section id="how" className={styles.how}>
-			<div className={styles.intro} data-lens-area data-doodle-clear="12">
+		<Section id="how" class={styles.how}>
+			<div class={styles.intro} data-lens-area data-doodle-clear="12">
 				<h2>It follows what's in front</h2>
 				<SectionText>
 					Pick the apps, and the websites in Safari, Chrome, Firefox and more,
@@ -15,7 +15,7 @@ export function How({ shiftOn }: { shiftOn: boolean }) {
 					in at night, even with it off everywhere else.
 				</SectionText>
 			</div>
-			<Desk shiftOn={shiftOn} />
+			<Desk />
 		</Section>
 	);
 }

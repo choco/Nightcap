@@ -16,6 +16,9 @@ export const APPS: Record<
 };
 export const APP_NAMES = Object.keys(APPS) as AppName[];
 
+/** The desk's apps in turn, until the reader picks one: the first is in front as the page arrives. */
+export const CYCLE: AppName[] = ["figma", "mail", "safari", "mail"];
+
 /** The Night Shift item, everywhere's switch: checked while it's on everywhere, which a
  *  forced-off moon still means, and what decides the screen, warm only while the moon is on. */
 export interface NightShift {

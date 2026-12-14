@@ -1,19 +1,23 @@
 import {
 	copyFileSync,
 	existsSync,
+	mkdirSync,
 	readdirSync,
 	readFileSync,
 	writeFileSync,
 } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { Plugin } from "vite";
+import type { AstroIntegration } from "astro";
+import { type Plugin, searchForWorkspaceRoot } from "vite";
+import type { Token, Tokens, Value } from "../src/lib/tokens.ts";
 
 const source = fileURLToPath(
 	new URL("../../design/tokens.json", import.meta.url),
 );
-const licences = fileURLToPath(
+const licenceSource = fileURLToPath(
 	new URL("../../design/licenses/", import.meta.url),
 );
+const fonts = fileURLToPath(new URL("../../design/fonts/", import.meta.url));
 const output = fileURLToPath(
 	new URL("../src/styles/tokens.css", import.meta.url),
 );
@@ -21,30 +25,6 @@ const appIcon = fileURLToPath(
 	new URL("../../app/icons/AppIcon.svg", import.meta.url),
 );
 const icon = fileURLToPath(new URL("../public/icon.svg", import.meta.url));
-
-type Value = string | { light: string; dark: string };
-interface Token<V = string> {
-	name: string;
-	value: V;
-}
-interface Tokens {
-	color: { tokens: Token<Value>[] };
-	spacing: { tokens: Token[] };
-	radius: { tokens: Token[] };
-	shadow: { tokens: Token[] };
-	type: {
-		families: Record<string, string>;
-		fonts: { family: string; weight: string; style: string; file: string }[];
-		groups: { family: string; styles: TextStyle[] }[];
-	};
-}
-interface TextStyle {
-	name: string;
-	fontSize: string;
-	lineHeight: number;
-	fontWeight: number;
-	letterSpacing?: string;
-}
 
 // A value that names another token, such as "{night}", is that token's variable.
 const css = (value: string) =>
@@ -138,34 +118,26 @@ function writeTokens() {
 
 const copyIcon = () => copyFileSync(appIcon, icon);
 
-/** The browser's bars in the sky's colour, by the system's appearance. */
-function themeColours() {
-	const sky = readTokens().color.tokens.find((token) => token.name === "sky");
-	if (!sky || typeof sky.value === "string")
-		throw new Error(
-			"design/tokens.json: the sky needs a light and a dark value",
-		);
-	return Object.entries(sky.value).map(([theme, colour]) => ({
-		tag: "meta",
-		attrs: {
-			name: "theme-color",
-			content: colour,
-			media: `(prefers-color-scheme: ${theme})`,
-		},
-		injectTo: "head" as const,
-	}));
-}
-
 /** What the site takes from the rest of the repo: src/styles/tokens.css from the design system's
  *  tokens, and public/icon.svg, the app icon, both written before Vite reads anything and again
- *  when their sources change while serving; the browser's bar colours; preloads for the first
- *  screen's fonts; and the fonts' licences beside the built site's fonts. */
+ *  when their sources change while serving. */
 export function design(): Plugin {
 	return {
 		name: "nightcap:design",
-		config() {
+		config(config) {
 			writeTokens();
 			copyIcon();
+			// tokens.css sets the design system's faces from design/fonts/, outside the site.
+			return {
+				server: {
+					fs: {
+						allow: [
+							searchForWorkspaceRoot(config.root ?? process.cwd()),
+							fonts,
+						],
+					},
+				},
+			};
 		},
 		configureServer(server) {
 			server.watcher.add([source, appIcon]);
@@ -174,43 +146,22 @@ export function design(): Plugin {
 				if (path === appIcon) copyIcon();
 			});
 		},
-		// The faces the first screen sets (the headline's and the text's), preloaded so the headline
-		// doesn't wait for the stylesheet to ask for them. Only a build knows their hashed names.
-		transformIndexHtml: {
-			order: "post",
-			handler(_html, { bundle }) {
-				if (!bundle) return themeColours();
-				const preloads = Object.keys(bundle)
-					.filter((name) =>
-						/^fonts\/(Caprasimo-Regular|Figtree-Variable)-[\w-]+\.woff2$/.test(
-							name,
-						),
-					)
-					.map((name) => ({
-						tag: "link",
-						attrs: {
-							rel: "preload",
-							href: `/${name}`,
-							as: "font",
-							type: "font/woff2",
-							crossorigin: "",
-						},
-						injectTo: "head" as const,
-					}));
-				return [...themeColours(), ...preloads];
+	};
+}
+
+/** The licences of the fonts the site ships, under licenses/ in the built site. */
+export function licences(): AstroIntegration {
+	return {
+		name: "nightcap:licences",
+		hooks: {
+			"astro:build:done": ({ dir }) => {
+				const built = new URL("licenses/", dir);
+				mkdirSync(built, { recursive: true });
+				for (const licence of readdirSync(licenceSource).filter((name) =>
+					name.endsWith(".txt"),
+				))
+					copyFileSync(licenceSource + licence, new URL(licence, built));
 			},
-		},
-		generateBundle() {
-			if (this.environment.name !== "client") return;
-			for (const licence of readdirSync(licences).filter((name) =>
-				name.endsWith(".txt"),
-			)) {
-				this.emitFile({
-					type: "asset",
-					fileName: `fonts/${licence}`,
-					source: readFileSync(licences + licence),
-				});
-			}
 		},
 	};
 }

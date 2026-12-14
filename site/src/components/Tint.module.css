@@ -7,7 +7,7 @@
 	opacity: 0;
 	transition: opacity var(--tint-out) ease-in-out;
 }
-.tint.on {
+.tint[data-on] {
 	opacity: 1;
 	transition-duration: var(--tint-in);
 }

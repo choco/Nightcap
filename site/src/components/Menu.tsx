@@ -1,10 +1,10 @@
-import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import type { JSX } from "@solidjs/web";
+import { omit } from "solid-js";
 import { APPS, KEYS, type MenuEntry } from "../data/menus";
-import { cx } from "../lib/cx";
 import { Chevron, GlyphIcon, MoonIcon, Sun } from "./icons";
 import styles from "./Menu.module.css";
 
-export type MenuProps = HTMLAttributes<HTMLDivElement> & {
+export type MenuProps = JSX.HTMLAttributes<HTMLDivElement> & {
 	entries: MenuEntry[];
 	look: "mac" | "night";
 };
@@ -12,38 +12,40 @@ export type MenuProps = HTMLAttributes<HTMLDivElement> & {
 /** Nightcap's menu, with the rows the app would show: in macOS's own look (`mac`), sized in em of
  *  the text its parent sets, 13px at the real menu's size, or as a night panel in the site's
  *  colours (`night`). */
-export function Menu({ entries, look, className, ...rest }: MenuProps) {
+export function Menu(props: MenuProps) {
+	const rest = omit(props, "entries", "look", "class");
 	return (
 		<div
-			className={cx(styles[look], look === "night" && "night", className)}
+			class={[
+				styles[props.look],
+				props.look === "night" && "night",
+				props.class,
+			]}
 			{...rest}
 		>
-			{entries.map((entry, index) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: a menu's rows are its positions, and its separators repeat.
-				<Entry key={index} entry={entry} />
+			{props.entries.map((entry) => (
+				<Entry entry={entry} />
 			))}
 		</div>
 	);
 }
 
-function Entry({ entry }: { entry: MenuEntry }) {
+function Entry(props: { entry: MenuEntry }) {
+	const entry = props.entry;
 	switch (entry.kind) {
 		case "separator":
-			return <div className={styles.separator} />;
+			return <div class={styles.separator} />;
 		case "strength":
 			return (
-				<div className={styles.slider}>
-					<span className={cx(styles.sun, styles.less)}>
+				<div class={styles.slider}>
+					<span class={[styles.sun, styles.less]}>
 						<Sun />
 					</span>
-					<span
-						className={styles.track}
-						style={{ "--value": entry.value } as CSSProperties}
-					>
-						<span className={styles.fill} />
-						<span className={styles.knob} />
+					<span class={styles.track} style={{ "--value": String(entry.value) }}>
+						<span class={styles.fill} />
+						<span class={styles.knob} />
 					</span>
-					<span className={cx(styles.sun, styles.more)}>
+					<span class={[styles.sun, styles.more]}>
 						<Sun large />
 					</span>
 				</div>
@@ -62,10 +64,7 @@ function Entry({ entry }: { entry: MenuEntry }) {
 			const { image } = entry;
 			const picture =
 				"app" in image ? (
-					<span
-						className={styles.app}
-						style={{ "--tile": APPS[image.app].tile } as CSSProperties}
-					>
+					<span class={styles.app} style={{ "--tile": APPS[image.app].tile }}>
 						{APPS[image.app].letter}
 					</span>
 				) : (
@@ -86,23 +85,23 @@ function Entry({ entry }: { entry: MenuEntry }) {
 
 function Item(props: {
 	checked?: boolean;
-	image: ReactNode;
+	image: JSX.Element;
 	title: string;
 	subtitle?: string[];
-	end?: ReactNode;
+	end?: JSX.Element;
 	indented?: boolean;
 }) {
 	return (
-		<div className={cx(styles.item, props.indented && styles.indented)}>
-			<span className={styles.check}>{props.checked ? "✓" : ""}</span>
-			<span className={styles.image}>{props.image}</span>
-			<span className={styles.text}>
+		<div class={[styles.item, props.indented && styles.indented]}>
+			<span class={styles.check}>{props.checked ? "✓" : ""}</span>
+			<span class={styles.image}>{props.image}</span>
+			<span class={styles.text}>
 				<span>{props.title}</span>
 				{props.subtitle && (
-					<span className={styles.subtitle}>{props.subtitle.join("\n")}</span>
+					<span class={styles.subtitle}>{props.subtitle.join("\n")}</span>
 				)}
 			</span>
-			<span className={styles.key}>{props.end}</span>
+			<span class={styles.key}>{props.end}</span>
 		</div>
 	);
 }

@@ -1,3 +1,7 @@
+/* <nightcap-doodles>, around the page's layer of doodles and their drawings. */
+.host {
+	display: contents;
+}
 .layer {
 	position: absolute;
 	inset: 0;

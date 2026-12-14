@@ -1,0 +1,56 @@
+diff --git a/dist/server.js b/dist/server.js
+index 9df5595e1c83364317fd8cd95a9bf36343d137bc..da09a25b2c85f770cf432a30ee9c591208a558a2 100644
+--- a/dist/server.js
++++ b/dist/server.js
+@@ -128,20 +128,25 @@ async function renderToStaticMarkup(Component, props, { default: children, ...sl
+ 		};
+ 		// Async is first-class in Solid 2.0 — no Suspense wrapper needed; the
+ 		// stream settles every boundary before the awaited HTML resolves.
+-		const value = createComponent(Component, newProps);
+-		// 2.0's SSR resolver renders unknown objects as inert markers instead of
+-		// throwing, so a foreign component could survive the check() probe.
+-		// Reject framework vnodes (React/Preact `$$typeof`) explicitly; the
+-		// error routes through onError and fails the probe.
+-		if (value != null && typeof value === "object" && "$$typeof" in value) {
+-			throw new Error("Not a Solid component: rendered a foreign framework vnode");
+-		}
+-		if (needsHydrate) {
++		const create = () => {
++			const value = createComponent(Component, newProps);
++			// 2.0's SSR resolver renders unknown objects as inert markers instead of
++			// throwing, so a foreign component could survive the check() probe.
++			// Reject framework vnodes (React/Preact `$$typeof`) explicitly; the
++			// error routes through onError and fails the probe.
++			if (value != null && typeof value === "object" && "$$typeof" in value) {
++				throw new Error("Not a Solid component: rendered a foreign framework vnode");
++			}
+ 			return value;
++		};
++		if (needsHydrate) {
++			return create();
+ 		}
+-		// Static render — ship no hydration markers or serialized data.
++		// Static render — ship no hydration markers or serialized data. The
++		// component runs inside NoHydration, which a component created before
++		// it would escape.
+ 		return createComponent(NoHydration, { get children() {
+-			return value;
++			return create();
+ 		} });
+ 	};
+ 	// Buffered stream render: awaiting the renderToStream thenable resolves
+@@ -190,8 +195,13 @@ async function renderToStaticMarkup(Component, props, { default: children, ...sl
+ 	if (request && !ctx.event) {
+ 		const astroGlobal = this.result.createAstro({}, null);
+ 		const locals = astroGlobal.locals;
++		// A prerendered page's request warns on every `headers` read, and
++		// Solid's trace context reads them on each render. Its headers are
++		// always empty, so a bare copy is equivalent without the warning.
++		// See https://github.com/withastro/astro/issues/18996
++		const eventRequest = astroGlobal.isPrerendered ? new Request(request.url, { method: request.method }) : request;
+ 		ctx.event = {
+-			request,
++			request: eventRequest,
+ 			locals: locals ?? {}
+ 		};
+ 	}

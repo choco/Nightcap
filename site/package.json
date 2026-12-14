@@ -7,27 +7,31 @@
 		"node": ">=24"
 	},
 	"scripts": {
-		"dev": "vite",
-		"build": "vite build && vite build --ssr src/render.tsx --outDir ../build/site-render --emptyOutDir && node prerender.ts",
+		"dev": "astro dev",
+		"build": "astro build",
+		"preview": "astro preview",
 		"bundle": "node bundle.ts",
-		"typecheck": "tsc -b",
+		"typecheck": "astro sync && tsc",
 		"check": "biome check",
 		"format": "biome check --write"
 	},
 	"dependencies": {
-		"react": "19.3.0",
-		"react-dom": "19.3.0"
+		"@solidjs/web": "2.0.4",
+		"solid-js": "2.0.4"
 	},
 	"devDependencies": {
+		"@astrojs/solid-js": "8.0.0",
 		"@biomejs/biome": "2.5.15",
+		"@solidjs/h": "2.0.3",
+		"@solidjs/vite-plugin": "3.0.1",
 		"@types/node": "24.19.2",
-		"@types/react": "19.3.0",
-		"@types/react-dom": "19.3.0",
-		"@vitejs/plugin-react": "6.1.2",
+		"astro": "7.4.13",
 		"marked": "18.1.0",
 		"modern-normalize": "3.0.1",
 		"playwright-core": "1.64.0",
+		"rolldown": "1.3.4",
+		"rolldown-plugin-dts": "0.30.2",
 		"typescript": "7.0.2",
-		"vite": "8.3.4"
+		"vite": "8.4.0"
 	}
 }

@@ -1,5 +1,9 @@
 /* A Mac at night in the site's own colours: the menu bar, the front app's window, Nightcap's
    menu and a dock that brings an app to the front. */
+/* <nightcap-desk>, around the desk, which lays out as the section's own. */
+.host {
+	display: contents;
+}
 .desk {
 	position: relative;
 	z-index: 10;
@@ -173,7 +177,7 @@
 	grid-area: 1 / 1;
 	align-self: start;
 }
-.unseen {
+.menuBelow[data-unseen] {
 	visibility: hidden;
 }
 .dock {
