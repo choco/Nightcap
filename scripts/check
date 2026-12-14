@@ -67,27 +67,38 @@ if [[ -n "$deps" ]]; then
 fi
 
 if [[ -n "$audit" ]]; then
-  cargo deny check advisories
-  # The site's lockfile holds two YAML documents, pnpm itself in the first. OSV-Scanner reads only
-  # that one, and passes, as GitHub's dependency graph does, so Dependabot never alerts on the
-  # site's packages; pnpm's own audit reads both.
-  pnpm --dir site audit
-  osv-scanner scan source \
-    --lockfile app/Nightcap.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
   # zizmor looks the actions' advisories up through GitHub's API, and without a token skips that
-  # audit with only a warning. It reads .github alone, where all the workflows are, so it skips
-  # other checkouts inside this one, such as agents' worktrees.
+  # audit with only a warning.
   if [[ -z "${GH_TOKEN:-}" ]]; then
     GH_TOKEN="$(gh auth token)"
     export GH_TOKEN
   fi
-  vulnerable_actions="$(zizmor --no-progress --no-exit-codes --format json-v1 .github | jq -r '
+  # Advisories come out whatever the code does, and can stand for days, so one auditor's findings
+  # mustn't keep the others from running: each runs, and the check fails after the last.
+  failed_audits=()
+  cargo deny check advisories || failed_audits+=("cargo-deny (crates)")
+  # The site's lockfile holds two YAML documents, pnpm itself in the first. OSV-Scanner reads only
+  # that one, and passes, as GitHub's dependency graph does, so Dependabot never alerts on the
+  # site's packages; pnpm's own audit reads both.
+  pnpm --dir site audit || failed_audits+=("pnpm audit (site)")
+  osv-scanner scan source \
+    --lockfile app/Nightcap.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved \
+    || failed_audits+=("OSV-Scanner (Swift packages)")
+  # zizmor reads .github alone, where all the workflows are, so it skips other checkouts inside
+  # this one, such as agents' worktrees.
+  if ! vulnerable_actions="$(zizmor --no-progress --no-exit-codes --format json-v1 .github | jq -r '
     .[] | select(.ident == "known-vulnerable-actions") | .locations[]
     | select(.symbolic.kind == "Primary")
-    | "\(.symbolic.key.Local.verbatim_path): \(.concrete.feature) (\(.symbolic.annotation))"')"
-  if [[ -n "$vulnerable_actions" ]]; then
+    | "\(.symbolic.key.Local.verbatim_path): \(.concrete.feature) (\(.symbolic.annotation))"')"; then
+    failed_audits+=("zizmor (actions)")
+  elif [[ -n "$vulnerable_actions" ]]; then
     echo "error: actions with known vulnerabilities:" >&2
     echo "$vulnerable_actions" >&2
+    failed_audits+=("zizmor (actions)")
+  fi
+  if [[ ${#failed_audits[@]} -gt 0 ]]; then
+    echo "error: audits that failed:" >&2
+    printf '  %s\n' "${failed_audits[@]}" >&2
     exit 1
   fi
 fi
