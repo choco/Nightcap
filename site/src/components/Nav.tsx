@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { REPO } from "../data/repo";
 import { cx } from "../lib/cx";
 import { Outline } from "./icons";
+import styles from "./Nav.module.css";
 import { Wordmark } from "./Wordmark";
 
 export function Nav({
@@ -12,21 +13,14 @@ export function Nav({
 	onShift: () => void;
 }) {
 	return (
-		// While the hero's column is clearly wider, the nav keeps to 864px, a step inside the
-		// sections' column, and below lg it joins the hero's, the difference being too small to look
-		// deliberate. Below md its wide link would push the Night Shift switch onto a second row.
-		<nav
-			className="flex flex-wrap items-center gap-x-6 gap-y-3 py-6 max-md:gap-x-4 max-sm:flex-nowrap max-sm:gap-1 lg:mx-auto lg:w-full lg:max-w-nav"
-			aria-label="Main"
-			data-doodle-clear="12"
-		>
+		<nav className={styles.nav} aria-label="Main" data-doodle-clear="12">
 			<Wordmark href="#top" compact />
-			<div className="grow" />
-			<div className="inline-flex items-center gap-0.5 rounded-full bg-surface/62 p-[3px] shadow-[inset_0_0_0_1px_var(--line)] backdrop-blur-[10px] max-sm:p-0.5">
+			<div className={styles.grow} />
+			<div className={styles.links}>
 				<NavLink href="#how" wide>
 					How it works
 				</NavLink>
-				<span className="h-3.5 w-px bg-line max-md:hidden" aria-hidden="true" />
+				<span className={styles.divider} aria-hidden="true" />
 				<NavLink href={REPO}>
 					GitHub
 					<Outline width="13" height="13" strokeWidth="2.2">
@@ -35,13 +29,13 @@ export function Nav({
 				</NavLink>
 			</div>
 			<button
-				className="group inline-flex h-9 cursor-pointer items-center gap-2.5 rounded-full border border-line-strong bg-surface pr-3.5 pl-2 font-text text-[14px] leading-none font-semibold text-ink whitespace-nowrap max-sm:gap-2 max-sm:text-[13px]"
+				className={styles.switch}
 				type="button"
 				aria-pressed={shiftOn}
 				onClick={onShift}
 			>
-				<span className="relative h-5 w-[34px] rounded-full bg-line-strong transition-[background-color] duration-[160ms] group-aria-pressed:bg-ember motion-reduce:transition-none">
-					<span className="absolute top-0.5 left-0.5 size-4 rounded-full bg-[#ffffff] shadow-[0_1px_2px_rgba(11,19,48,0.3)] transition-[translate] duration-[160ms] group-aria-pressed:translate-x-3.5 motion-reduce:transition-none" />
+				<span className={styles.track}>
+					<span className={styles.knob} />
 				</span>
 				<span>{shiftOn ? "Night Shift: On" : "Night Shift: Off"}</span>
 			</button>
@@ -59,13 +53,7 @@ function NavLink({
 	children: ReactNode;
 }) {
 	return (
-		<a
-			className={cx(
-				"inline-flex h-[30px] items-center gap-1 rounded-full px-3 text-[14px] font-semibold text-ink no-underline transition-[background-color] duration-[160ms] hover:bg-hover hover:text-ink motion-reduce:transition-none max-sm:h-7 max-sm:px-[9px] max-sm:text-[13px]",
-				wide && "max-md:hidden",
-			)}
-			href={href}
-		>
+		<a className={cx(styles.link, wide && styles.wide)} href={href}>
 			{children}
 		</a>
 	);

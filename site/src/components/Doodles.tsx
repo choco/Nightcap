@@ -14,6 +14,8 @@ import {
 	placeDoodles,
 } from "../lib/doodles";
 import { phoneQuery } from "../lib/phone";
+import motion from "../styles/motion.module.css";
+import styles from "./Doodles.module.css";
 import { Outline } from "./icons";
 import { MOON, SPARKLE, STAR } from "./outlines";
 
@@ -31,10 +33,10 @@ const PATHS: Record<DoodleKind, ReactNode> = {
 };
 
 const MOTIONS: Record<DoodleMotion, string> = {
-	twinkle: "animate-twinkle",
-	drift: "animate-drift",
-	sway: "animate-sway",
-	spin: "animate-spin",
+	twinkle: motion.twinkle,
+	drift: motion.drift,
+	sway: motion.sway,
+	spin: motion.spin,
 };
 
 /** A layer of doodles behind the content. */
@@ -44,14 +46,11 @@ export const Doodles = memo(function Doodles({
 	doodles: Doodle[];
 }) {
 	return (
-		<div
-			className="pointer-events-none absolute inset-0 z-0"
-			aria-hidden="true"
-		>
+		<div className={styles.layer} aria-hidden="true">
 			{doodles.map((d) => (
 				<span
 					key={`${d.kind}-${d.x}-${d.y}`}
-					className="absolute"
+					className={styles.doodle}
 					style={{
 						left: `${d.x.toFixed(2)}%`,
 						top: `${Math.round(d.y)}px`,
@@ -62,17 +61,13 @@ export const Doodles = memo(function Doodles({
 					}}
 				>
 					<span
-						className={cx(
-							"block size-full",
-							MOTIONS[d.motion],
-							"motion-reduce:animate-none",
-						)}
+						className={cx(styles.motion, MOTIONS[d.motion])}
 						style={{
 							animationDelay: `${d.delay.toFixed(2)}s`,
 							animationDuration: `${d.duration.toFixed(1)}s`,
 						}}
 					>
-						<Outline className="block size-full" strokeWidth="1.5">
+						<Outline className={styles.drawing} strokeWidth="1.5">
 							{PATHS[d.kind]}
 						</Outline>
 					</span>

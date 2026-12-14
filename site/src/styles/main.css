@@ -1,4 +1,5 @@
-@import "tailwindcss";
+@layer base, components;
+@import "modern-normalize/modern-normalize.css" layer(base);
 @import "./tokens.css";
 
 /* The site's own tokens, beside the design system's. */
@@ -21,131 +22,87 @@
 			var(--scene-wall-middle) 60%,
 			var(--ground) 100%
 		);
-}
-
-@theme inline {
 	/* The hero's sky, fading into the ground, over every page's top. */
-	--background-image-hero-sky: linear-gradient(
-		180deg,
-		var(--sky),
-		var(--ground)
-	);
-}
-
-/* Static, so the CSS modules and scripts can use them too. Phones are narrower than sm; md is
-   where the nav's wide link fits, lg where the nav joins the sections' column. */
-@theme static {
-	--breakpoint-*: initial;
-	--breakpoint-sm: 561px;
-	--breakpoint-md: 721px;
-	--breakpoint-lg: 1040px;
+	--hero-sky: linear-gradient(180deg, var(--sky), var(--ground));
+	/* The nav's column, and the sections', a step wider. */
+	--nav: 864px;
+	--column: calc(var(--nav) + 4rem);
 	--ease-spring: cubic-bezier(0.2, 1.6, 0.4, 1);
+	/* Phones are narrower than 561px, the width scripts read here (lib/phone.ts) and media queries
+	   name as it is. From 721px the nav's wide link fits, and from 1040px the nav joins the
+	   sections' column. */
+	--breakpoint-sm: 561px;
 }
 
-@theme {
-	--container-nav: 864px;
-	--container-column: calc(var(--container-nav) + 4rem);
+@layer components {
 	/* A page's title comes down from 64px with the screen, to 40px on phones. */
-	--text-display-l: clamp(40px, 7vw, 64px);
-
-	/* Motion: one orchestrated entrance, and slow ambient loops. */
-	--animate-*: initial;
-	--animate-rise: rise 1000ms cubic-bezier(0.2, 1.25, 0.35, 1) both;
-	--animate-fade-in: fade-in 700ms ease-out 420ms both;
-	--animate-swap: swap-in 420ms ease-out;
-	--animate-nudge: nudge 2.4s ease-in-out infinite;
-	--animate-twinkle: twinkle 4s ease-in-out infinite;
-	--animate-drift: drift 9s ease-in-out infinite;
-	--animate-sway: sway 7s ease-in-out infinite;
-	--animate-spin: spin 60s linear infinite;
-	/* Forward to -360deg rather than `spin` in reverse: WebKit runs a reversed animation on its main
-	   thread, and with it restyles every animated element on the page, every frame. */
-	--animate-spin-back: spin-back 90s linear infinite;
-	@keyframes rise {
-		from {
-			opacity: 0;
-			transform: translateY(42px) rotate(2deg);
-		}
-		to {
-			opacity: 1;
-			transform: none;
-		}
-	}
-	@keyframes fade-in {
-		from {
-			opacity: 0;
-			transform: translateY(10px);
-		}
-		to {
-			opacity: 1;
-			transform: none;
-		}
-	}
-	@keyframes swap-in {
-		from {
-			opacity: 0;
-			transform: translateY(8px);
-		}
-		to {
-			opacity: 1;
-			transform: none;
-		}
-	}
-	@keyframes nudge {
-		0%,
-		100% {
-			transform: translateY(0);
-		}
-		50% {
-			transform: translateY(4px);
-		}
-	}
-	@keyframes twinkle {
-		0%,
-		100% {
-			opacity: 0.35;
-			transform: scale(0.82);
-		}
-		50% {
-			opacity: 1;
-			transform: scale(1.06);
-		}
-	}
-	@keyframes drift {
-		0%,
-		100% {
-			transform: translate(0, 0);
-		}
-		50% {
-			transform: translate(6px, -12px);
-		}
-	}
-	@keyframes sway {
-		0%,
-		100% {
-			transform: rotate(-10deg);
-		}
-		50% {
-			transform: rotate(10deg);
-		}
-	}
-	@keyframes spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-	@keyframes spin-back {
-		to {
-			transform: rotate(-360deg);
-		}
+	.display-l {
+		font-size: clamp(40px, 7vw, 64px);
 	}
 }
 
 @layer base {
+	/* The defaults the components are written against, on top of modern-normalize: no spacing of
+	   its own, borders that only need a width, headings and buttons that take their type and colour
+	   from around them, lists without markers, and drawings that sit as blocks. */
+	*,
+	::before,
+	::after,
+	::backdrop {
+		margin: 0;
+		padding: 0;
+		border: 0 solid;
+	}
+	h1,
+	h2,
+	h3,
+	h4,
+	h5,
+	h6 {
+		font-size: inherit;
+		font-weight: inherit;
+	}
+	ol,
+	ul,
+	menu {
+		list-style: none;
+	}
+	[hidden]:where(:not([hidden="until-found"])) {
+		/* biome-ignore lint/complexity/noImportantStyles: hidden stays hidden whatever display a component's module gives the element, which outranks this layer */
+		display: none !important;
+	}
+	img,
+	svg,
+	video,
+	canvas,
+	audio,
+	iframe,
+	embed,
+	object {
+		display: block;
+		vertical-align: middle;
+	}
+	img,
+	video {
+		max-width: 100%;
+		height: auto;
+	}
+	button {
+		appearance: button;
+		font: inherit;
+		font-feature-settings: inherit;
+		font-variation-settings: inherit;
+		letter-spacing: inherit;
+		color: inherit;
+		border-radius: 0;
+		background-color: transparent;
+	}
+
 	/* Text keeps the browser's line height unless it sets its own. */
 	html {
 		scroll-behavior: smooth;
 		line-height: normal;
+		-webkit-tap-highlight-color: transparent;
 	}
 	@media (prefers-reduced-motion: reduce) {
 		html {

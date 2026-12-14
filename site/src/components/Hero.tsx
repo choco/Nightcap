@@ -1,7 +1,10 @@
+import { cx } from "../lib/cx";
 import type { Doodle } from "../lib/doodles";
+import motion from "../styles/motion.module.css";
 import { Celestial } from "./Celestial";
 import { Doodles } from "./Doodles";
 import { DownloadButton, WhatsNew } from "./Download";
+import styles from "./Hero.module.css";
 import { Outline } from "./icons";
 import { Nav } from "./Nav";
 import { Scene } from "./Scene";
@@ -14,42 +17,28 @@ interface Props {
 
 export function Hero({ doodles, shiftOn, onShift }: Props) {
 	return (
-		<section className="relative bg-hero-sky" data-lens-section data-hero>
+		<section className={styles.hero} data-lens-section data-hero>
 			<Doodles doodles={doodles} />
 			<Celestial />
-			{/* The hero's column is wider than the sections', and on screens wider than phones it
-          fills the first screen up to 940px tall, with the content centred in it. */}
-			<div className="relative mx-auto max-w-[calc(clamp(1080px,68vw,1280px)+4rem)] px-4 md:flex md:min-h-[min(100svh,940px)] md:flex-col">
+			<div className={styles.column}>
 				<Nav shiftOn={shiftOn} onShift={onShift} />
-				<header
-					id="top"
-					className="@container grid grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)] content-center items-center gap-x-[clamp(24px,3.5vw,48px)] gap-y-10 pt-4 pb-22 max-md:flex max-md:flex-col max-md:items-stretch max-md:pt-12 max-md:pb-20 md:flex-[1_0_auto]"
-				>
-					<div
-						className="flex min-w-0 flex-col gap-6 max-md:flex-none"
-						data-doodle-clear="26"
-					>
-						<span className="text-label text-ink-muted uppercase">
+				<header id="top" className={styles.header}>
+					<div className={styles.content} data-doodle-clear="26">
+						<span className={cx("label", styles.label)}>
 							For Mac · free and open source
 						</span>
-						{/* The headline scales with the column, so beside the scene it always keeps its two
-                lines. */}
-						<h1 className="font-display text-[length:clamp(28px,5.8cqi,76px)] leading-none font-normal tracking-[-0.01em] text-balance max-md:text-[length:clamp(32px,10.2vw,44px)]">
-							<span className="inline-block animate-rise motion-reduce:animate-none">
-								Night Shift,
-							</span>{" "}
-							<span className="inline-block animate-rise [animation-delay:140ms] motion-reduce:animate-none">
-								made yours.
-							</span>
+						<h1 className={styles.title}>
+							<span className={motion.rise}>Night Shift,</span>{" "}
+							<span className={cx(motion.rise, styles.later)}>made yours.</span>
 						</h1>
-						<p className="max-w-[46ch] animate-fade-in text-lead motion-reduce:animate-none max-sm:text-body">
+						<p className={cx("lead", motion.fadeIn, styles.intro)}>
 							Nightcap brings Night Shift to your menu bar. Set how warm it
 							gets, switch it or peek past it with a shortcut, and keep it off
 							while the apps and websites you choose are in front.
 						</p>
-						<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+						<div className={styles.actions}>
 							<DownloadButton showVersion />
-							<span className="flex flex-col gap-0.5 text-[14px] text-ink-muted">
+							<span className={styles.requirements}>
 								<span>macOS 15 or later, Apple silicon</span>
 								<WhatsNew />
 							</span>
@@ -58,17 +47,9 @@ export function Hero({ doodles, shiftOn, onShift }: Props) {
 					<Scene />
 				</header>
 			</div>
-			<a
-				className="absolute bottom-[22px] left-1/2 z-1 inline-flex -translate-x-1/2 flex-col items-center gap-0.5 text-[13px] font-semibold text-ink-muted no-underline hover:text-ink max-md:hidden"
-				href="#how"
-				data-doodle-clear="20"
-			>
+			<a className={styles.down} href="#how" data-doodle-clear="20">
 				How it works
-				<Outline
-					className="animate-nudge motion-reduce:animate-none"
-					width="18"
-					height="18"
-				>
+				<Outline className={motion.nudge} width="18" height="18">
 					<path d="m6 9 6 6 6-6" />
 				</Outline>
 			</a>

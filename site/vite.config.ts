@@ -1,6 +1,5 @@
 import { basename, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import {
 	defineConfig,
@@ -35,7 +34,7 @@ function pageHeads(): Plugin {
 
 // The stylesheets an entry loads, as the dev client's own <style> tags, in the order it would add
 // them. The client takes the tags over and keeps them up to date. A stylesheet's imports aren't
-// followed: they're the files Tailwind scans for classes.
+// followed: Vite inlines them in the stylesheet.
 async function devStyles(
 	server: ViteDevServer,
 	entry: string,
@@ -99,14 +98,7 @@ function renderInDev(): Plugin {
 export default defineConfig(({ command }) => ({
 	// Absolute, since Pages serves 404.html at whatever path was missing.
 	base: "/",
-	plugins: [
-		design(),
-		changelog(),
-		tailwindcss(),
-		react(),
-		pageHeads(),
-		renderInDev(),
-	],
+	plugins: [design(), changelog(), react(), pageHeads(), renderInDev()],
 	css: {
 		// Readable, and the same in the client and server builds, whose markup must match.
 		modules: {

@@ -8,6 +8,7 @@ import {
 } from "../data/menus";
 import { cx } from "../lib/cx";
 import { useInView } from "../lib/inView";
+import motion from "../styles/motion.module.css";
 import { Clock } from "./Clock";
 import styles from "./Desk.module.css";
 import { MoonIcon } from "./icons";
@@ -36,7 +37,7 @@ export function Desk({ shiftOn }: { shiftOn: boolean }) {
 	const front = picked ?? CYCLE[step];
 	const { moon } = NIGHT_SHIFT[front];
 	const windowClass = (app: AppName) =>
-		cx(styles.window, styles[app], "animate-swap motion-reduce:animate-none");
+		cx(styles.window, styles[app], motion.swap);
 
 	return (
 		<figure
@@ -136,7 +137,7 @@ export function Desk({ shiftOn }: { shiftOn: boolean }) {
 			</div>
 			{/* Says what a pick does to Night Shift, in the menu's words. The cycle says nothing, or
 			    it would speak every 3.2 s. */}
-			<p className="sr-only" aria-live="polite">
+			<p className={styles.spoken} aria-live="polite">
 				{picked && `Night Shift: ${NIGHT_SHIFT[picked].reason.join(" ")}`}
 			</p>
 		</figure>

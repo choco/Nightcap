@@ -1,0 +1,20 @@
+.wordmark {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	font-family: var(--font-display);
+	font-size: 30px;
+	line-height: 1;
+	color: var(--ink);
+	text-decoration-line: none;
+}
+/* Compact, as in the nav, a smaller icon alone on phones. */
+@media (width < 561px) {
+	.compact img {
+		width: 36px;
+		height: 36px;
+	}
+	.compact span {
+		display: none;
+	}
+}

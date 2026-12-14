@@ -1,0 +1,160 @@
+.shortcut {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-8);
+}
+.cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+	gap: var(--space-6);
+}
+.press {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 14px;
+}
+.keys {
+	cursor: pointer;
+	touch-action: none;
+	border: 1px solid var(--line);
+	border-radius: 18px;
+	background-color: var(--surface);
+	padding: 14px 18px;
+	box-shadow: var(--shadow-lift);
+	-webkit-user-select: none;
+	user-select: none;
+}
+.row {
+	display: inline-flex;
+	gap: 10px;
+}
+/* A key's side stays put, and its cap sinks over it. */
+.key {
+	position: relative;
+	display: inline-flex;
+}
+.key::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	translate: 0 3px;
+	border-radius: 10px;
+	background-color: var(--line-strong);
+}
+.cap {
+	position: relative;
+	box-sizing: border-box;
+	display: inline-flex;
+	height: 44px;
+	min-width: 44px;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--line-strong);
+	border-radius: 10px;
+	background-color: var(--surface-raised);
+	padding-inline: 10px;
+	font-family: var(--font-text);
+	font-size: 19px;
+	color: var(--ink);
+	transition: translate 70ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+@media (width < 561px) {
+	.cap {
+		height: 38px;
+		min-width: 38px;
+		font-size: 17px;
+	}
+}
+.cap.down {
+	translate: 0 3px;
+}
+.hint {
+	min-height: 1.6em;
+	text-align: center;
+	font-size: 15px;
+	color: var(--ink-muted);
+}
+
+/* A move's card. Lit, its ring and its icon's colours fade in as layers over it, by opacity
+   alone. */
+.card {
+	position: relative;
+	isolation: isolate;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-md);
+	background-color: var(--surface);
+	padding: var(--space-4);
+}
+.card::after {
+	content: "";
+	pointer-events: none;
+	position: absolute;
+	inset: -1px;
+	z-index: -1;
+	border-radius: var(--radius-md);
+	opacity: 0;
+	box-shadow:
+		0 0 0 2px var(--moon-text),
+		var(--shadow-lift);
+	transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.card.lit::after {
+	opacity: 1;
+}
+.caption {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+.icon {
+	position: relative;
+	display: grid;
+	width: 46px;
+	height: 46px;
+	flex: none;
+	place-items: center;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-sm);
+	background-color: var(--surface-raised);
+	color: var(--ink);
+}
+.icon svg {
+	width: 26px;
+	height: 26px;
+}
+.litIcon {
+	position: absolute;
+	inset: -1px;
+	display: grid;
+	place-items: center;
+	border: 1px solid var(--moon-text);
+	border-radius: var(--radius-sm);
+	background-color: var(--surface-raised);
+	color: var(--moon-text);
+	opacity: 0;
+	transition: opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.card.lit .litIcon {
+	opacity: 1;
+}
+.text {
+	font-size: 15px;
+	line-height: 1.5;
+	color: var(--ink-muted);
+}
+.text strong {
+	display: block;
+	font-size: 16px;
+	color: var(--ink);
+}
+@media (prefers-reduced-motion: reduce) {
+	.cap,
+	.card::after,
+	.litIcon {
+		transition-property: none;
+	}
+}

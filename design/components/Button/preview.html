@@ -7,7 +7,7 @@ const row = { display: "flex", flexWrap: "wrap", gap: "var(--space-2)", alignIte
 ReactDOM.createRoot(document.getElementById("card")).render([
   h("div", { key: "ground", style: row },
     h(Button, { primary: true, large: true, href: "#download" }, "Download for Mac",
-      h("span", { className: "font-mono text-[12px] font-medium opacity-75" }, "0.3.1")),
+      h("span", { style: { fontFamily: "var(--font-mono)", fontSize: "12px", fontWeight: 500, opacity: 0.75 } }, "0.3.1")),
     h(Button, { href: "#github" }, "View on GitHub"),
   ),
   h("div", { key: "night", className: "night", style: { ...row, padding: "var(--space-4)", borderRadius: "var(--radius-md)", background: "var(--night)" } },

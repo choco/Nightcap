@@ -1,15 +1,54 @@
-@reference "../styles/main.css";
-
+.page {
+	min-height: 100svh;
+	background-color: var(--ground);
+}
+.sky {
+	background-image: var(--hero-sky);
+}
+.nav {
+	padding-block: var(--space-6);
+}
+.heading {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-4);
+	padding-top: 40px;
+	padding-bottom: 56px;
+}
+@media (width < 561px) {
+	.heading {
+		padding-top: var(--space-6);
+		padding-bottom: 40px;
+	}
+}
+.title {
+	text-wrap: balance;
+}
+.lead {
+	max-width: 46ch;
+}
+@media (width < 561px) {
+	.lead {
+		font: var(--text-body);
+		letter-spacing: var(--tracking-body);
+	}
+}
+.updated {
+	font-size: 14px;
+	color: var(--ink-muted);
+}
 /* Running text near 65 characters a line, its headings in the `title` style. */
 .text {
 	max-width: 65ch;
 	padding-bottom: 72px;
-	@apply text-body;
+	font: var(--text-body);
+	letter-spacing: var(--tracking-body);
 }
 .text h2 {
 	margin: 48px 0 0;
-	font-family: var(--font-text);
-	@apply text-title;
+	font: var(--text-title);
+	letter-spacing: var(--tracking-title);
 }
 .text h2:first-child {
 	margin-top: 0;

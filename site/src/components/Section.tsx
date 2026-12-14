@@ -1,11 +1,12 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { cx } from "../lib/cx";
+import styles from "./Section.module.css";
 
 /** One of the page's sections, ruled off from the one above. */
 export function Section({ className, ...rest }: HTMLAttributes<HTMLElement>) {
 	return (
 		<section
-			className={cx("border-t border-line py-18", className)}
+			className={cx(styles.section, className)}
 			data-lens-section
 			{...rest}
 		/>
@@ -19,11 +20,7 @@ export function SectionText({
 	className?: string;
 	children: ReactNode;
 }) {
-	return (
-		<p className={cx("max-w-[540px] text-body text-ink-muted", className)}>
-			{children}
-		</p>
-	);
+	return <p className={cx("body", styles.text, className)}>{children}</p>;
 }
 
 /** A section's headline beside its text, the text dropping under it where they don't fit. */
@@ -35,12 +32,9 @@ export function SplitHeading({
 	children: ReactNode;
 }) {
 	return (
-		<div
-			className="flex flex-wrap items-start gap-x-12 gap-y-3"
-			data-doodle-clear="12"
-		>
-			<h2 className="flex-[1_1_280px]">{title}</h2>
-			<SectionText className="flex-[1_1_420px]">{children}</SectionText>
+		<div className={styles.split} data-doodle-clear="12">
+			<h2 className={styles.splitTitle}>{title}</h2>
+			<SectionText className={styles.splitText}>{children}</SectionText>
 		</div>
 	);
 }

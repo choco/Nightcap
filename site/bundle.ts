@@ -6,7 +6,6 @@
 import { execFileSync } from "node:child_process";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import tailwindcss from "@tailwindcss/vite";
 import { build, type Plugin, type PluginOption } from "vite";
 import { design } from "./plugins/design.ts";
 import config from "./vite.config.ts";
@@ -69,11 +68,7 @@ await writeFile(
 );
 await script("React", fileURLToPath(react), []);
 await script("ReactDOM", fileURLToPath(reactDom), [globalReact]);
-await script("Nightcap", "src/bundle.tsx", [
-	globalReact,
-	design(),
-	tailwindcss(),
-]);
+await script("Nightcap", "src/bundle.tsx", [globalReact, design()]);
 
 /** The components' types in one file: TypeScript's declarations of each module the bundle's entry
  *  reaches, its dependencies first. It's a reader's documentation, not a module, so the modules'

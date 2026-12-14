@@ -1,26 +1,25 @@
+import { cx } from "../lib/cx";
+import styles from "./Cli.module.css";
 import { Section, SectionText } from "./Section";
 import { Arg, Command, Output, State, Terminal } from "./Terminal";
 
 export function Cli() {
 	return (
-		<Section id="cli" className="flex flex-wrap items-center gap-x-12 gap-y-8">
-			<div
-				className="flex flex-[1_1_300px] flex-col gap-3.5"
-				data-doodle-clear="12"
-			>
+		<Section id="cli" className={styles.cli}>
+			<div className={styles.intro} data-doodle-clear="12">
 				<h2>Made to be scripted</h2>
 				<SectionText>
 					Everything in the menu is also a <code>nightcap</code> command. Bind
 					it to a key with skhd, Raycast or Karabiner, run it from a script, or
 					read the status as JSON.
 				</SectionText>
-				<p className="text-small text-ink-muted">
+				<p className={cx("small", styles.note)}>
 					Rules, and Night Shift's strength and schedule, can also live in a
 					plain config file, next to the rest of your setup.
 				</p>
 			</div>
 			<Terminal
-				className="min-w-0 flex-[999_1_490px]"
+				className={styles.terminal}
 				data-lens-area
 				data-doodle-clear="12"
 				aria-label="A terminal session with the nightcap command"

@@ -1,24 +1,19 @@
 import { cx } from "../lib/cx";
+import motion from "../styles/motion.module.css";
 import styles from "./Celestial.module.css";
 import glow from "./Glow.module.css";
-
-const ambient = "motion-reduce:animate-none";
 
 export function Celestial() {
 	return (
 		<div className={styles.celestial} aria-hidden="true">
 			<div className={styles.moon}>
-				<div
-					className={cx(styles.ring, styles.near, "animate-spin", ambient)}
-				/>
-				<div
-					className={cx(styles.ring, styles.far, "animate-spin-back", ambient)}
-				/>
+				<div className={cx(styles.ring, styles.near, motion.spin)} />
+				<div className={cx(styles.ring, styles.far, motion.spinBack)} />
 				<div className={cx(styles.glow, glow.glow)} />
 				<div className={styles.disc} />
 			</div>
 			<div className={styles.sun}>
-				<div className={cx(styles.rays, "animate-spin", ambient)}>
+				<div className={cx(styles.rays, motion.spin)}>
 					<svg
 						aria-hidden="true"
 						viewBox="0 0 100 100"

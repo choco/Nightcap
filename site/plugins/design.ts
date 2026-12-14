@@ -35,7 +35,7 @@ interface Tokens {
 	type: {
 		families: Record<string, string>;
 		fonts: { family: string; weight: string; style: string; file: string }[];
-		groups: { styles: TextStyle[] }[];
+		groups: { family: string; styles: TextStyle[] }[];
 	};
 }
 interface TextStyle {
@@ -80,31 +80,27 @@ function night(colours: Token<Value>[]): string {
 	return `.night{${declarations.join(";")};color-scheme:dark}`;
 }
 
-// A text style is Tailwind's `text-<name>`: its size, with its line height, weight and spacing.
-const textStyle = (style: TextStyle) =>
-	[
-		`--text-${style.name}:${style.fontSize}`,
-		`--text-${style.name}--line-height:${style.lineHeight}`,
-		`--text-${style.name}--font-weight:${style.fontWeight}`,
-		...(style.letterSpacing
-			? [`--text-${style.name}--letter-spacing:${style.letterSpacing}`]
-			: []),
-	].join(";");
+// Each text style as the `font` it sets, in its group's family, and its tracking.
+function textStyles(tokens: Tokens): string[] {
+	return tokens.type.groups.flatMap(({ family, styles }) => {
+		if (!Object.hasOwn(tokens.type.families, family))
+			throw new Error(`design/tokens.json: no family is called ${family}`);
+		return styles.flatMap((style) => [
+			`--text-${style.name}:${style.fontWeight} ${style.fontSize}/${style.lineHeight} var(--font-${family})`,
+			`--tracking-${style.name}:${style.letterSpacing ?? "normal"}`,
+		]);
+	});
+}
 
 /** The design system's tokens as CSS: the fonts, the colours as variables on :root, light-dark()
  *  picking each theme's by the colour scheme, which is dark for the dark system appearance unless
  *  the page was set to light, and for an explicit dark choice, and always on a night panel
- *  (`.night`); then Tailwind's theme from them, the text styles among it. */
+ *  (`.night`); then the spacing, radii, shadows, families and text styles as variables, and each
+ *  text style as a class of its name, in the components layer, so a component's own module sets
+ *  over it. */
 function tokensCss(tokens: Tokens): string {
 	const colours = tokens.color.tokens;
-	// The spacing tokens are Tailwind's 4px scale, space-N being N steps.
-	for (const { name, value } of tokens.spacing.tokens) {
-		const steps = Number(name.replace(/^space-/, ""));
-		if (value !== `${steps * 4}px`)
-			throw new Error(
-				`design/tokens.json: ${name} is ${value}, off the 4px scale`,
-			);
-	}
+	const styles = tokens.type.groups.flatMap(({ styles }) => styles);
 	return [
 		"/* Generated from design/tokens.json by site/plugins/design.ts. */",
 		...tokens.type.fonts.map(
@@ -115,18 +111,18 @@ function tokensCss(tokens: Tokens): string {
 		`@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark}}`,
 		`:root[data-theme="dark"]{color-scheme:dark}`,
 		night(colours),
-		// Inline, so a utility reads the colour's variable, which the theme switches.
-		`@theme inline{--color-*:initial;${colours.map(({ name }) => `--color-${name}:var(--${name})`).join(";")}}`,
-		// Static, so every variable reaches :root for the CSS modules too, which Tailwind doesn't see.
-		`@theme static{--spacing:4px;--radius-*:initial;--shadow-*:initial;--font-*:initial;--text-*:initial;${[
-			...[...tokens.radius.tokens, ...tokens.shadow.tokens].map(
-				({ name, value }) => `--${name}:${value}`,
-			),
+		`:root{${[
+			...[
+				...tokens.spacing.tokens,
+				...tokens.radius.tokens,
+				...tokens.shadow.tokens,
+			].map(({ name, value }) => `--${name}:${value}`),
 			...Object.entries(tokens.type.families).map(
 				([family, stack]) => `--font-${family}:${stack}`,
 			),
-			...tokens.type.groups.flatMap(({ styles }) => styles.map(textStyle)),
+			...textStyles(tokens),
 		].join(";")}}`,
+		`@layer components{${styles.map(({ name }) => `.${name}{font:var(--text-${name});letter-spacing:var(--tracking-${name})}`).join("")}}`,
 		"",
 	].join("\n");
 }

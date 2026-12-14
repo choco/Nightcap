@@ -12,6 +12,7 @@ import { useInView } from "../lib/inView";
 import { Outline } from "./icons";
 import { Mini } from "./Mini";
 import { Section, SplitHeading } from "./Section";
+import styles from "./Shortcut.module.css";
 
 export type Peek = "peeking" | "returning" | null;
 
@@ -138,17 +139,13 @@ export function Shortcut({ shiftOn, onShift, onPeek }: Props) {
 
 	const shown = demo ?? { down, lit, holding, tapOn: shiftOn };
 	return (
-		<Section id="shortcut" className="flex flex-col gap-8">
+		<Section id="shortcut" className={styles.shortcut}>
 			<SplitHeading title="One shortcut, two moves">
 				Set a shortcut in Settings, <kbd>{KEYS}</kbd> to start with, and it
 				works from any app. A tap switches Night Shift. A hold is a peek: true
 				colour until you let go, then the warmth comes straight back.
 			</SplitHeading>
-			<div
-				ref={cards}
-				className="grid grid-cols-[repeat(auto-fit,minmax(min(260px,100%),1fr))] gap-6"
-				data-doodle-clear="12"
-			>
+			<div ref={cards} className={styles.cards} data-doodle-clear="12">
 				<MoveCard
 					lit={shown.lit === "tap"}
 					mini={<Mini warm={shown.tapOn} moon={shown.tapOn ? "on" : "off"} />}
@@ -177,12 +174,9 @@ export function Shortcut({ shiftOn, onShift, onPeek }: Props) {
 					so.
 				</MoveCard>
 			</div>
-			<div
-				className="flex flex-col items-center gap-3.5"
-				data-doodle-clear="12"
-			>
+			<div className={styles.press} data-doodle-clear="12">
 				<button
-					className="cursor-pointer touch-none rounded-[18px] border border-line bg-surface px-[18px] py-3.5 shadow-lift select-none"
+					className={styles.keys}
 					type="button"
 					aria-label="Control Option Command N: tap to turn this page's Night Shift off or on, hold to see it in true colour"
 					onPointerDown={(event) => {
@@ -205,29 +199,17 @@ export function Shortcut({ shiftOn, onShift, onPeek }: Props) {
 					onBlur={release}
 					onClick={(event) => event.preventDefault()}
 				>
-					<span className="inline-flex gap-2.5" aria-hidden="true">
+					<span className={styles.row} aria-hidden="true">
 						{[...KEYS].map((key) => (
-							// The key's side stays put, and the cap sinks over it.
-							<span
-								key={key}
-								className="relative inline-flex before:absolute before:inset-0 before:translate-y-[3px] before:rounded-[10px] before:bg-line-strong"
-							>
-								<span
-									className={cx(
-										"relative box-border inline-flex h-11 min-w-11 items-center justify-center rounded-[10px] border border-line-strong bg-surface-raised px-2.5 font-text text-[19px] text-ink transition-[translate] duration-[70ms] motion-reduce:transition-none max-sm:h-[38px] max-sm:min-w-[38px] max-sm:text-[17px]",
-										shown.down && "translate-y-[3px]",
-									)}
-								>
+							<span key={key} className={styles.key}>
+								<span className={cx(styles.cap, shown.down && styles.down)}>
 									{key}
 								</span>
 							</span>
 						))}
 					</span>
 				</button>
-				<p
-					className="min-h-[1.6em] text-center text-[15px] text-ink-muted"
-					aria-live="polite"
-				>
+				<p className={styles.hint} aria-live="polite">
 					{hint}
 				</p>
 			</div>
@@ -248,33 +230,17 @@ function MoveCard({
 	glyph: ReactNode;
 	children: ReactNode;
 }) {
-	const icon = <Outline className="size-[26px]">{glyph}</Outline>;
-	// Lit, the card's ring and the icon's colours fade in as layers over it, by opacity alone.
+	const icon = <Outline>{glyph}</Outline>;
 	return (
-		<figure
-			className={cx(
-				"relative isolate m-0 flex flex-col gap-4 rounded-md border border-line bg-surface p-4 after:pointer-events-none after:absolute after:-inset-px after:-z-1 after:rounded-md after:opacity-0 after:shadow-[0_0_0_2px_var(--moon-text),var(--shadow-lift)] after:transition-opacity after:duration-200 after:ease-in-out motion-reduce:after:transition-none",
-				lit && "after:opacity-100",
-			)}
-		>
+		<figure className={cx(styles.card, lit && styles.lit)}>
 			{mini}
-			<figcaption className="flex items-center gap-3.5">
-				<span
-					className="relative grid size-[46px] flex-none place-items-center rounded-sm border border-line bg-surface-raised text-ink"
-					aria-hidden="true"
-				>
+			<figcaption className={styles.caption}>
+				<span className={styles.icon} aria-hidden="true">
 					{icon}
-					<span
-						className={cx(
-							"absolute -inset-px grid place-items-center rounded-sm border border-moon-text bg-surface-raised text-moon-text opacity-0 transition-opacity duration-200 ease-in-out motion-reduce:transition-none",
-							lit && "opacity-100",
-						)}
-					>
-						{icon}
-					</span>
+					<span className={styles.litIcon}>{icon}</span>
 				</span>
-				<span className="text-[15px] leading-[1.5] text-ink-muted">
-					<strong className="block text-[16px] text-ink">{title}</strong>
+				<span className={styles.text}>
+					<strong>{title}</strong>
 					{children}
 				</span>
 			</figcaption>

@@ -1,5 +1,3 @@
-@reference "../styles/main.css";
-
 /* The page under Night Shift, with the true-colour circle cut out of it, and the ring around the
    circle, of radius --lr. Lens places them with --lx and --ly, and glides or steers them there. */
 .tint,
@@ -11,7 +9,7 @@
 	pointer-events: none;
 	transform: translate(var(--lx, 900px), var(--ly, 330px));
 }
-@variant max-sm {
+@media (width < 561px) {
 	.tint,
 	.ring {
 		--lr: min(92px, 24vw);

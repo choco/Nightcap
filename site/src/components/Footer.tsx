@@ -1,6 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { REPO } from "../data/repo";
-import { cx } from "../lib/cx";
 import { THEME_KEY } from "../pages";
 import styles from "./Footer.module.css";
 import { Outline } from "./icons";
@@ -55,17 +54,11 @@ function ThemeSwitch() {
 		}
 	};
 	return (
-		<fieldset
-			className={cx(
-				styles.switch,
-				"inline-flex gap-0.5 rounded-full p-[3px] shadow-[inset_0_0_0_1px_var(--line-strong)]",
-			)}
-			aria-label="Appearance"
-		>
+		<fieldset className={styles.switch} aria-label="Appearance">
 			{THEMES.map(({ theme, label, glyph }) => (
 				<button
 					key={theme}
-					className="inline-flex h-[30px] w-[34px] cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-ink-muted hover:text-ink aria-pressed:bg-surface aria-pressed:text-ink"
+					className={styles.theme}
 					type="button"
 					aria-label={label}
 					title={label}
@@ -92,11 +85,8 @@ const LINKS = [
 
 export function Footer() {
 	return (
-		<footer
-			className={cx(styles.footer, "text-[14px] text-ink-muted")}
-			data-doodle-clear="12"
-		>
-			<span className={cx(styles.credit, "inline-flex items-center gap-1.5")}>
+		<footer className={styles.footer} data-doodle-clear="12">
+			<span className={styles.credit}>
 				Made with
 				<svg
 					viewBox="0 0 24 24"
@@ -113,12 +103,12 @@ export function Footer() {
 				</svg>
 				<span>
 					by{" "}
-					<a className="text-ink-muted" href="https://choco.me">
+					<a className={styles.link} href="https://choco.me">
 						choco
 					</a>
 				</span>
 				<svg
-					className="ml-1 rotate-16"
+					className={styles.bar}
 					viewBox="0 0 30 44"
 					width="24"
 					height="35"
@@ -163,7 +153,7 @@ export function Footer() {
 			</span>
 			<span className={styles.links}>
 				{LINKS.map(([label, href]) => (
-					<a key={href} className="text-ink-muted" href={href}>
+					<a key={href} className={styles.link} href={href}>
 						{label}
 					</a>
 				))}

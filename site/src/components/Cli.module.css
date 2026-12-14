@@ -1,0 +1,20 @@
+.cli {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: var(--space-12);
+	row-gap: var(--space-8);
+}
+.intro {
+	display: flex;
+	flex: 1 1 300px;
+	flex-direction: column;
+	gap: 14px;
+}
+.note {
+	color: var(--ink-muted);
+}
+.terminal {
+	min-width: 0;
+	flex: 999 1 490px;
+}

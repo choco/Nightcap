@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import { cx } from "../lib/cx";
 import { useBodyEdge } from "../lib/edge";
+import layout from "../styles/layout.module.css";
 import { Footer } from "./Footer";
 import styles from "./Legal.module.css";
 import { Wordmark } from "./Wordmark";
@@ -26,19 +28,17 @@ export function Legal({
 }) {
 	useBodyEdge();
 	return (
-		<div className="min-h-svh bg-ground">
-			<header className="bg-hero-sky">
-				<div className="mx-auto max-w-column px-4">
-					<div className="py-6">
+		<div className={styles.page}>
+			<header className={styles.sky}>
+				<div className={layout.column}>
+					<div className={styles.nav}>
 						<Wordmark href="/" />
 					</div>
-					<div className="flex flex-col items-start gap-4 pt-10 pb-14 max-sm:pt-6 max-sm:pb-10">
-						<h1 className="font-display text-display-l text-balance">
-							{title}
-						</h1>
-						<p className="max-w-[46ch] text-lead max-sm:text-body">{lead}</p>
+					<div className={styles.heading}>
+						<h1 className={cx("display-l", styles.title)}>{title}</h1>
+						<p className={cx("lead", styles.lead)}>{lead}</p>
 						{updated && (
-							<p className="text-[14px] text-ink-muted">
+							<p className={styles.updated}>
 								Last updated{" "}
 								<time dateTime={updated}>{day.format(new Date(updated))}</time>
 							</p>
@@ -46,7 +46,7 @@ export function Legal({
 					</div>
 				</div>
 			</header>
-			<main className="mx-auto max-w-column px-4">
+			<main className={layout.column}>
 				<article className={styles.text}>{children}</article>
 				<Footer />
 			</main>

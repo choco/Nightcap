@@ -14,8 +14,10 @@
 
 ## CSS
 
-- **Layout and type:** Tailwind, themed from the design tokens.
-- **Measured drawings** keep their measures in a CSS module beside their component.
+- **Styles:** a component keeps its layout, type and measures in a CSS module beside it, over modern-normalize and the reset in `src/styles/main.css`.
+- **Tokens:** a measure the design tokens name is their variable: `--space-<n>`, `--radius-<name>`, `--shadow-<name>`, `--font-<family>`.
+- **Type:** a text style is a global class of its name, such as `lead` or `display-l`, in the components layer so a module sets over it. A module setting a style itself, as at a breakpoint, sets `font: var(--text-<style>)` and `letter-spacing: var(--tracking-<style>)`.
+- **Breakpoints** are media queries on the width as it is: phones are narrower than `561px`.
 
 ## Motion
 

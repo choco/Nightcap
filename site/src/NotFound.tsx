@@ -5,36 +5,35 @@ import { Doodles, useDoodles } from "./components/Doodles";
 import { Footer } from "./components/Footer";
 import { Wordmark } from "./components/Wordmark";
 import { REPO } from "./data/repo";
+import { cx } from "./lib/cx";
+import styles from "./NotFound.module.css";
+import layout from "./styles/layout.module.css";
+import motion from "./styles/motion.module.css";
 
 /** The page Pages serves for a path that isn't there: the hero's sky, and the way back. */
 export function NotFound() {
 	const page = useRef<HTMLDivElement>(null);
 	const doodles = useDoodles(page);
 	return (
-		<div ref={page} className="relative overflow-hidden">
-			<div className="relative min-h-svh bg-hero-sky" data-hero>
+		<div ref={page} className={styles.page}>
+			<div className={styles.sky} data-hero>
 				<Doodles doodles={doodles.hero} />
 				<Celestial />
-				<div className="relative mx-auto flex min-h-svh max-w-column flex-col px-4">
-					<div className="py-6" data-doodle-clear="12">
+				<div className={cx(layout.column, styles.column)}>
+					<div className={styles.nav} data-doodle-clear="12">
 						<Wordmark href="/" />
 					</div>
-					<main className="flex flex-1 flex-col justify-center pt-8 pb-16">
-						<div
-							className="flex max-w-[36rem] flex-col items-start gap-6"
-							data-doodle-clear="26"
-						>
-							<span className="text-label text-ink-muted uppercase">
-								404 · Not found
-							</span>
-							<h1 className="animate-rise font-display text-display-l text-balance motion-reduce:animate-none">
+					<main className={styles.main}>
+						<div className={styles.content} data-doodle-clear="26">
+							<span className={cx("label", styles.label)}>404 · Not found</span>
+							<h1 className={cx("display-l", motion.rise, styles.title)}>
 								Nothing at this address.
 							</h1>
-							<p className="max-w-[40ch] animate-fade-in text-lead motion-reduce:animate-none max-sm:text-body">
+							<p className={cx("lead", motion.fadeIn, styles.intro)}>
 								The link may be mistyped, or out of date. Everything about
 								Nightcap is on its home page.
 							</p>
-							<div className="flex flex-wrap gap-3">
+							<div className={styles.actions}>
 								<Button href="/" primary>
 									Back to Nightcap
 								</Button>

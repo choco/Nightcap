@@ -1,5 +1,6 @@
 import { REPO } from "../data/repo";
 import { Button } from "./Button";
+import styles from "./Download.module.css";
 
 const RELEASES = `${REPO}/releases/latest`;
 
@@ -16,9 +17,7 @@ export function DownloadButton({ showVersion }: { showVersion?: boolean }) {
 		<Button href={url || RELEASES} primary large>
 			Download for Mac
 			{showVersion && version && (
-				<span className="font-mono text-[12px] font-medium opacity-75">
-					{version}
-				</span>
+				<span className={styles.version}>{version}</span>
 			)}
 		</Button>
 	);
@@ -30,7 +29,7 @@ export function DownloadButton({ showVersion }: { showVersion?: boolean }) {
 export function WhatsNew() {
 	return (
 		<a
-			className="text-ink-muted"
+			className={styles.whatsNew}
 			href={version ? `/changelog/#v${version}` : "/changelog/"}
 		>
 			What’s new

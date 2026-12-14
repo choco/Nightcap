@@ -1,0 +1,54 @@
+.page {
+	position: relative;
+	overflow: hidden;
+}
+.sky {
+	position: relative;
+	min-height: 100svh;
+	background-image: var(--hero-sky);
+}
+.column {
+	position: relative;
+	display: flex;
+	min-height: 100svh;
+	flex-direction: column;
+}
+.nav {
+	padding-block: var(--space-6);
+}
+.main {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	justify-content: center;
+	padding-top: var(--space-8);
+	padding-bottom: 64px;
+}
+.content {
+	display: flex;
+	max-width: 36rem;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-6);
+}
+.label {
+	color: var(--ink-muted);
+	text-transform: uppercase;
+}
+.title {
+	text-wrap: balance;
+}
+.intro {
+	max-width: 40ch;
+}
+@media (width < 561px) {
+	.intro {
+		font: var(--text-body);
+		letter-spacing: var(--tracking-body);
+	}
+}
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-3);
+}

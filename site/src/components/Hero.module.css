@@ -1,0 +1,127 @@
+.hero {
+	position: relative;
+	background-image: var(--hero-sky);
+}
+/* The hero's column is wider than the sections', and on screens wider than phones it fills the
+   first screen up to 940px tall, with the content centred in it. */
+.column {
+	position: relative;
+	margin-inline: auto;
+	max-width: calc(clamp(1080px, 68vw, 1280px) + 4rem);
+	padding-inline: var(--space-4);
+}
+@media (width >= 721px) {
+	.column {
+		display: flex;
+		min-height: min(100svh, 940px);
+		flex-direction: column;
+	}
+}
+.header {
+	container-type: inline-size;
+	display: grid;
+	grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+	align-content: center;
+	align-items: center;
+	column-gap: clamp(24px, 3.5vw, 48px);
+	row-gap: 40px;
+	padding-top: var(--space-4);
+	padding-bottom: 88px;
+}
+@media (width < 721px) {
+	.header {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		padding-top: var(--space-12);
+		padding-bottom: 80px;
+	}
+}
+@media (width >= 721px) {
+	.header {
+		flex: 1 0 auto;
+	}
+}
+.content {
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+	gap: var(--space-6);
+}
+@media (width < 721px) {
+	.content {
+		flex: none;
+	}
+}
+.label {
+	color: var(--ink-muted);
+	text-transform: uppercase;
+}
+/* The headline scales with the column, so beside the scene it always keeps its two lines. */
+.title {
+	font-family: var(--font-display);
+	font-size: clamp(28px, 5.8cqi, 76px);
+	line-height: 1;
+	font-weight: 400;
+	letter-spacing: -0.01em;
+	text-wrap: balance;
+}
+@media (width < 721px) {
+	.title {
+		font-size: clamp(32px, 10.2vw, 44px);
+	}
+}
+.title > span {
+	display: inline-block;
+}
+.title > .later {
+	animation-delay: 140ms;
+}
+.intro {
+	max-width: 46ch;
+}
+@media (width < 561px) {
+	.intro {
+		font: var(--text-body);
+		letter-spacing: var(--tracking-body);
+	}
+}
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: var(--space-4);
+	row-gap: var(--space-2);
+}
+.requirements {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-size: 14px;
+	color: var(--ink-muted);
+}
+.down {
+	position: absolute;
+	bottom: 22px;
+	left: 50%;
+	z-index: 1;
+	display: inline-flex;
+	translate: -50% 0;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--ink-muted);
+	text-decoration-line: none;
+}
+@media (hover: hover) {
+	.down:hover {
+		color: var(--ink);
+	}
+}
+@media (width < 721px) {
+	.down {
+		display: none;
+	}
+}

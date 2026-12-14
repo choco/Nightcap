@@ -1,0 +1,9 @@
+.version {
+	font-family: var(--font-mono);
+	font-size: 12px;
+	font-weight: 500;
+	opacity: 0.75;
+}
+.whatsNew {
+	color: var(--ink-muted);
+}

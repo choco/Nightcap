@@ -1,0 +1,6 @@
+/* The sections' column: 896px inside 1rem gutters, a step wider than the nav's. */
+.column {
+	margin-inline: auto;
+	max-width: var(--column);
+	padding-inline: var(--space-4);
+}

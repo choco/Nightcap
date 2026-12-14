@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cx } from "../lib/cx";
+import styles from "./Button.module.css";
 
 export interface ButtonProps {
 	href: string;
@@ -14,11 +15,9 @@ export function Button({ href, primary, large, children }: ButtonProps) {
 	return (
 		<a
 			className={cx(
-				"inline-flex items-center gap-2 rounded-full border font-semibold no-underline transition-transform duration-[420ms] ease-spring hover:scale-[1.045] active:scale-[.97] motion-reduce:transition-none",
-				large ? "h-13 px-8 text-[17px]" : "h-10 px-6 text-[15px]",
-				primary
-					? "border-moon-text bg-moon text-on-moon hover:text-on-moon"
-					: "border-line-strong text-ink hover:text-ink",
+				styles.button,
+				large ? styles.large : styles.regular,
+				primary ? styles.primary : styles.secondary,
 			)}
 			href={href}
 		>
