@@ -3,7 +3,10 @@
 	display: block;
 	position: relative;
 	min-height: 100vh;
-	overflow: hidden;
+	/* Clipped, not hidden: a box that hides its overflow can still be scrolled, and the lens's
+	   panels reach far below the page, so following a link to a section would scroll this box
+	   instead of the window, carrying the hero out of reach. */
+	overflow: clip;
 	background-color: var(--ground);
 }
 .main {
