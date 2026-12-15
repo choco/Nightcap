@@ -34,8 +34,14 @@ const cleared = (nodes: HTMLElement[], origin: DOMRect) =>
  *  to keep: the hero's of those in the hero, the page's of the rest. It places them once the page
  *  is laid out, and again when its width changes or the web fonts reflow the hero; when only the
  *  page's height changes, the ones that would now touch content or fall past its end are left out.
- *  On phones, only those marked to keep are drawn. */
+ *  On phones, only those marked to keep are drawn. A doodle out of view is marked `data-away`,
+ *  which pauses its motion: Safari works on every running animation, on screen or not, each time
+ *  one ends an iteration and every frame while anything transitions. */
 export class Doodles extends HTMLElement {
+	#away = new IntersectionObserver((entries) => {
+		for (const entry of entries)
+			entry.target.toggleAttribute("data-away", !entry.isIntersecting);
+	});
 	#reflow?: ResizeObserver;
 	#timer?: ReturnType<typeof setTimeout>;
 	// The doodles as last placed, and the hero they were placed around.
@@ -104,6 +110,7 @@ export class Doodles extends HTMLElement {
 			const kept = new Set([...inHero, ...inPage].map(key));
 			for (const [drawn, node] of this.#drawn)
 				if (!kept.has(drawn)) {
+					this.#away.unobserve(node);
 					node.remove();
 					this.#drawn.delete(drawn);
 				}
@@ -125,6 +132,7 @@ export class Doodles extends HTMLElement {
 		window.removeEventListener("load", this.#start);
 		clearTimeout(this.#timer);
 		this.#reflow?.disconnect();
+		this.#away.disconnect();
 	}
 
 	// The layer's doodles, in order, moving only those out of place.
@@ -139,6 +147,7 @@ export class Doodles extends HTMLElement {
 			style(node, d);
 			if (node.parentElement !== layer || node.nextElementSibling !== next)
 				layer.insertBefore(node, next);
+			this.#away.observe(node);
 			next = node;
 		}
 	}
@@ -173,5 +182,5 @@ function style(doodle: HTMLElement, d: Doodle) {
 		throw new Error("a doodle has no motion");
 	moving.className = `${styles.motion} ${MOTIONS[d.motion]}`;
 	moving.style.animationDelay = `${d.delay.toFixed(2)}s`;
-	moving.style.animationDuration = `${d.duration.toFixed(1)}s`;
+	moving.style.setProperty("--cycle", `${d.duration.toFixed(1)}s`);
 }

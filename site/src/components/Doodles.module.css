@@ -17,3 +17,6 @@
 	width: 100%;
 	height: 100%;
 }
+.doodle[data-away] .motion {
+	animation-play-state: paused;
+}

@@ -8,17 +8,24 @@
 .swap {
 	animation: swap-in 420ms ease-out;
 }
+/* A loop's keyframes play its cycle 20 times, and an iteration lasts 20 cycles of --cycle: Safari
+   works on the page each time a running animation ends an iteration, which, for dozens of loops a
+   few seconds long, would be most frames. The spins are slow enough without. */
 .nudge {
-	animation: nudge 2.4s ease-in-out infinite;
+	--cycle: 2.4s;
+	animation: nudge calc(var(--cycle) * 20) ease-in-out infinite;
 }
 .twinkle {
-	animation: twinkle 4s ease-in-out infinite;
+	--cycle: 4s;
+	animation: twinkle calc(var(--cycle) * 20) ease-in-out infinite;
 }
 .drift {
-	animation: drift 9s ease-in-out infinite;
+	--cycle: 9s;
+	animation: drift calc(var(--cycle) * 20) ease-in-out infinite;
 }
 .sway {
-	animation: sway 7s ease-in-out infinite;
+	--cycle: 7s;
+	animation: sway calc(var(--cycle) * 20) ease-in-out infinite;
 }
 .spin {
 	animation: spin 60s linear infinite;
@@ -74,39 +81,191 @@
 }
 @keyframes nudge {
 	0%,
+	5%,
+	10%,
+	15%,
+	20%,
+	25%,
+	30%,
+	35%,
+	40%,
+	45%,
+	50%,
+	55%,
+	60%,
+	65%,
+	70%,
+	75%,
+	80%,
+	85%,
+	90%,
+	95%,
 	100% {
 		transform: translateY(0);
 	}
-	50% {
+	2.5%,
+	7.5%,
+	12.5%,
+	17.5%,
+	22.5%,
+	27.5%,
+	32.5%,
+	37.5%,
+	42.5%,
+	47.5%,
+	52.5%,
+	57.5%,
+	62.5%,
+	67.5%,
+	72.5%,
+	77.5%,
+	82.5%,
+	87.5%,
+	92.5%,
+	97.5% {
 		transform: translateY(4px);
 	}
 }
 @keyframes twinkle {
 	0%,
+	5%,
+	10%,
+	15%,
+	20%,
+	25%,
+	30%,
+	35%,
+	40%,
+	45%,
+	50%,
+	55%,
+	60%,
+	65%,
+	70%,
+	75%,
+	80%,
+	85%,
+	90%,
+	95%,
 	100% {
 		opacity: 0.35;
 		transform: scale(0.82);
 	}
-	50% {
+	2.5%,
+	7.5%,
+	12.5%,
+	17.5%,
+	22.5%,
+	27.5%,
+	32.5%,
+	37.5%,
+	42.5%,
+	47.5%,
+	52.5%,
+	57.5%,
+	62.5%,
+	67.5%,
+	72.5%,
+	77.5%,
+	82.5%,
+	87.5%,
+	92.5%,
+	97.5% {
 		opacity: 1;
 		transform: scale(1.06);
 	}
 }
 @keyframes drift {
 	0%,
+	5%,
+	10%,
+	15%,
+	20%,
+	25%,
+	30%,
+	35%,
+	40%,
+	45%,
+	50%,
+	55%,
+	60%,
+	65%,
+	70%,
+	75%,
+	80%,
+	85%,
+	90%,
+	95%,
 	100% {
 		transform: translate(0, 0);
 	}
-	50% {
+	2.5%,
+	7.5%,
+	12.5%,
+	17.5%,
+	22.5%,
+	27.5%,
+	32.5%,
+	37.5%,
+	42.5%,
+	47.5%,
+	52.5%,
+	57.5%,
+	62.5%,
+	67.5%,
+	72.5%,
+	77.5%,
+	82.5%,
+	87.5%,
+	92.5%,
+	97.5% {
 		transform: translate(6px, -12px);
 	}
 }
 @keyframes sway {
 	0%,
+	5%,
+	10%,
+	15%,
+	20%,
+	25%,
+	30%,
+	35%,
+	40%,
+	45%,
+	50%,
+	55%,
+	60%,
+	65%,
+	70%,
+	75%,
+	80%,
+	85%,
+	90%,
+	95%,
 	100% {
 		transform: rotate(-10deg);
 	}
-	50% {
+	2.5%,
+	7.5%,
+	12.5%,
+	17.5%,
+	22.5%,
+	27.5%,
+	32.5%,
+	37.5%,
+	42.5%,
+	47.5%,
+	52.5%,
+	57.5%,
+	62.5%,
+	67.5%,
+	72.5%,
+	77.5%,
+	82.5%,
+	87.5%,
+	92.5%,
+	97.5% {
 		transform: rotate(10deg);
 	}
 }

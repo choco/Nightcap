@@ -43,7 +43,9 @@ declare class Desk extends HTMLElement {
  *  to keep: the hero's of those in the hero, the page's of the rest. It places them once the page
  *  is laid out, and again when its width changes or the web fonts reflow the hero; when only the
  *  page's height changes, the ones that would now touch content or fall past its end are left out.
- *  On phones, only those marked to keep are drawn. */
+ *  On phones, only those marked to keep are drawn. A doodle out of view is marked `data-away`,
+ *  which pauses its motion: Safari works on every running animation, on screen or not, each time
+ *  one ends an iteration and every frame while anything transitions. */
 declare class Doodles extends HTMLElement {
   #private;
   connectedCallback(): void;
