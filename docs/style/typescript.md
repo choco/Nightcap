@@ -17,7 +17,8 @@
   - What it changes is markup: a data attribute, an ARIA state, `hidden` or text. CSS styles each state, and no element needs another module's classes.
   - The component renders every alternative an element can show, all but the one the page arrives with `hidden`, and the element shows another by toggling `hidden`.
   - A wrapper an element needs only for its behaviour is `display: contents`, so the layout is its children's.
-  - An element can read the page's styles as it connects: the elements are defined once the page has loaded.
+  - The elements are defined as the page's script runs, before anything renders: WebKit never upgrades an element Solid imports from a template before the page's registry has been used.
+  - An element that reads the page's styles or layout waits for the page to load: WebKit can run the page's script before the stylesheets have loaded.
 - **The visitor's clock, locale and window** apply in an element, by changing text or transforms, never layout.
 
 ## CSS

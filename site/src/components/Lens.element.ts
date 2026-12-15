@@ -26,6 +26,13 @@ export class Lens extends HTMLElement {
 	#stop?: () => void;
 
 	connectedCallback() {
+		// Where the circle goes is the page's layout and its phone breakpoint, from the stylesheets,
+		// which the page's script can run ahead of.
+		if (document.readyState === "complete") this.#start();
+		else window.addEventListener("load", this.#start, { once: true });
+	}
+
+	#start = () => {
 		const root = this.closest("nightcap-night-shift");
 		if (!root) throw new Error("the lens is outside the page's Night Shift");
 		const tinted = part(this, "[data-tint]");
@@ -259,9 +266,10 @@ export class Lens extends HTMLElement {
 			root.removeEventListener("pointerleave", rest);
 			window.removeEventListener("scroll", scroll);
 		};
-	}
+	};
 
 	disconnectedCallback() {
+		window.removeEventListener("load", this.#start);
 		this.#stop?.();
 	}
 }

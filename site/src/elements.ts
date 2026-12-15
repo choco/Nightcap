@@ -20,6 +20,10 @@ function define<Tag extends string>(
  *  beside the component that renders it. Every page defines them, and so does the design system's
  *  bundle. The page's Night Shift comes first, since the elements inside it read it as they
  *  connect. */
+// Defined as this module runs, before anything renders: WebKit never upgrades an element Solid
+// imports from a template before the page's registry has been used. The stylesheets can still be
+// loading, so an element that reads them waits for the page to load (see Lens, Doodles and
+// BodyEdge).
 const ELEMENTS = {
 	"nightcap-night-shift": NightShift,
 	"nightcap-body-edge": BodyEdge,
@@ -33,10 +37,7 @@ const ELEMENTS = {
 	"nightcap-theme-switch": ThemeSwitch,
 };
 
-// The elements read the page's styles and layout as they connect, and WebKit can run this module
-// before the head's stylesheets have all loaded, so they're defined once the page has.
-if (document.readyState === "complete") define(ELEMENTS);
-else window.addEventListener("load", () => define(ELEMENTS), { once: true });
+define(ELEMENTS);
 
 type Tags = Record<keyof typeof ELEMENTS, JSX.HTMLAttributes<HTMLElement>>;
 

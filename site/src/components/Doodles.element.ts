@@ -45,6 +45,13 @@ export class Doodles extends HTMLElement {
 	#drawn = new Map<string, HTMLElement>();
 
 	connectedCallback() {
+		// Where the doodles go is the page's layout and its phone breakpoint, from the stylesheets,
+		// which the page's script can run ahead of.
+		if (document.readyState === "complete") this.#start();
+		else window.addEventListener("load", this.#start, { once: true });
+	}
+
+	#start = () => {
 		const root = this.parentElement;
 		if (!root) throw new Error("the doodles have no page");
 		const hero = root.querySelector<HTMLElement>("[data-hero]");
@@ -112,9 +119,10 @@ export class Doodles extends HTMLElement {
 		this.#reflow = new ResizeObserver(redraw);
 		for (const node of heroMarked) this.#reflow.observe(node);
 		this.#reflow.observe(root);
-	}
+	};
 
 	disconnectedCallback() {
+		window.removeEventListener("load", this.#start);
 		clearTimeout(this.#timer);
 		this.#reflow?.disconnect();
 	}
