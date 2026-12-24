@@ -1,20 +1,17 @@
 # Only versions published at least two weeks ago, transitive ones included.
 minimumReleaseAge: 20160
-# Astro's Solid 2 integration and what it needs from the same release, published 2026-12-01: they
-# pass the age above on 2026-12-15 at 18:53 UTC, and these entries go then.
-minimumReleaseAgeExclude:
-  - "@astrojs/solid-js@8.0.0"
-  - "@astrojs/solid-js-renderer@0.2.0"
-  - "@astrojs/internal-helpers@0.13.3"
-  - "@astrojs/runtime@0.1.3"
-  # css-what 8.1.0, published 2026-12-02 (see the override below): it passes the age on 2026-12-16 at
-  # 01:40 UTC, and this entry goes then.
-  - "css-what@8.1.0"
 # css-what 8.1.0 fixes GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff, which
-# svgo, through Astro, can't take yet: it and its css-select ask for css-what 7. Version 8 differs
-# from 7 only in dropping CommonJS and Node before 20.19; the override goes when svgo asks for 8.1.
+# svgo, through Astro, can't take yet: it asks for css-what 7. Version 8 differs from 7 only in
+# dropping CommonJS and Node before 20.19; the override goes when svgo asks for 8.1.
+#
+# css-select 7.0.0 takes domutils 4, whose 4.1.0 fixes GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr,
+# GHSA-qx47-vpjg-465w, GHSA-f3vc-4w2g-4762, GHSA-5pwf-qwq7-cwxj and GHSA-pvqx-4ghw-x6gp; svgo asks
+# for css-select 6, which asks for domutils 3 and breaks on 4, where isTag isn't exported. svgo calls
+# only selectAll, selectOne and is, which 7 keeps, with an adapter of its own; the override goes when
+# svgo asks for css-select 7.
 overrides:
   css-what: 8.1.0
+  css-select: 7.0.0
 # Fixes for bugs in dependencies, each until a release carries it; pnpm fails the install once the
 # version it patches is gone, so the patch is looked at again with every upgrade.
 patchedDependencies:
