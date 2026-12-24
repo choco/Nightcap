@@ -63,7 +63,7 @@ private final class HotKeyTimes {
 
     /// A hotkey reaches KeyboardShortcuts as a Carbon event, which AppKit never makes its current
     /// one. While a menu is open it's a key event KeyboardShortcuts takes from AppKit's queue,
-    /// which is then the current one. Without either, the time the handler runs at.
+    /// which is then the current one. Without either's time, the one the handler runs at.
     var now: TimeInterval {
         if let hotKey { return hotKey }
         if let event = NSApp.currentEvent, event.type == .keyDown || event.type == .keyUp { return event.timestamp }
@@ -83,7 +83,11 @@ private final class HotKeyTimes {
             GetEventDispatcherTarget(),
             { next, event, times in
                 guard let event, let times else { return OSStatus(eventNotHandledErr) }
-                let time = GetEventTime(event)
+                // `GetEventTime` says when Carbon made its event, which for a main thread that was
+                // stuck is once it's free again; the system's event under it keeps the key's time.
+                let time = CopyEventCGEvent(event).map {
+                    TimeInterval($0.takeRetainedValue().timestamp) / TimeInterval(NSEC_PER_SEC)
+                }
                 let address = UInt(bitPattern: times)
                 let set = { (time: TimeInterval?) in
                     MainActor.assumeIsolated {
