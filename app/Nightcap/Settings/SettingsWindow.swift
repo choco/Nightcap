@@ -215,7 +215,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         let browserRows = settings.browserAccess.map {
             BrowserAccessRow.view(
                 $0, showDefault: settings.browserAccess.count > 1, spacing: 10,
-                insets: NSEdgeInsets(top: 8, left: 0, bottom: 8, right: 0))
+                insets: NSEdgeInsets(top: 8, left: 14, bottom: 8, right: 14))
         }
         return pane([
             block(
