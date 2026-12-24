@@ -30,7 +30,7 @@
 
 ## Motion
 
-WebKit's compositor draws `transform` and `opacity` keyframe animations, but Safari still works on every one that's running, on screen or not, each time any of them ends an iteration, and every frame while anything transitions; a paused one costs nothing. These run on the main thread entirely:
+WebKit's compositor draws `transform` and `opacity` keyframe animations, but Safari still works on every one that's running, on screen or not, each time any of them ends an iteration, and every frame while anything transitions; a paused one costs nothing at rest. While a script changes styles every frame, it works through every keyframe of every loop each frame. These run on the main thread entirely:
 
 - any other animated property, such as `box-shadow`, a mask or a colour;
 - a `reverse` direction;
@@ -43,10 +43,10 @@ A transition keeps that main thread busy for as long as it runs, even one of opa
 So:
 
 - **Animate with `transform` and `opacity` keyframes,** and leave animation events unlistened.
-- **Play a short loop's cycle many times in one iteration,** as `motion.module.css` does, so iterations end rarely.
+- **Give a loop as few keyframes as its motion takes,** as `motion.module.css` does, or whatever follows the pointer stutters.
 - **Pause a loop while it's out of view,** as the doodles do (`data-away`), and run a demo only while it's on screen (`watchInView`).
 - **After the first paint, move things only by transform.** A box that changes its size or place is a layout shift, which Lighthouse scores.
-- **Check a change's idle CPU in Safari and its CLS in Lighthouse.** Safari is where the cost shows.
+- **Check a change's idle CPU in Safari, how smoothly the lens follows the pointer there, and its CLS in Lighthouse.** Safari is where the cost shows.
 
 ## Accessibility
 
