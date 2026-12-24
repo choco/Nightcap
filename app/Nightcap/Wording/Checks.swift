@@ -51,6 +51,8 @@ extension Wording {
         case (.available, .custom(let from, let to)?):
             text("Available, following its schedule: \(time(from)) to \(time(to)).")
         case (.unavailable, _): text("Night Shift isn’t available.")
+        case (.notResponding, _):
+            text("macOS isn’t responding, so Nightcap can’t switch Night Shift.") + " " + text("It’ll keep trying.")
         case (.setAside, _):
             text("Sunset to sunrise needs Location Services, so macOS turned the schedule off until it’s back on.")
         case (.noSunTimes, _):

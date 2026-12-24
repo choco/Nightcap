@@ -8,9 +8,9 @@ use nightcap_protocol::{Command, Lasting, Length, OnOff, Place, Schedule};
 
 use common::{
     FIGMA_OFF, accessibility_granted, activate, activate_browser, activate_event, add_rule,
-    adopted, at, books, custom_hours, echo, figma_app, forced, in_books_at_noon, late, launch,
-    mail, minutes, on_by_the_schedule, on_figma, report_zurich_sun, reported, resettable, rules,
-    send, set, switched, turns_at, until, until_turn, watch, written, yours,
+    adopted, at, books, custom_hours, done, echo, figma_app, forced, in_books_at_noon, landing,
+    late, launch, mail, minutes, on_by_the_schedule, on_figma, report, report_zurich_sun, reported,
+    resettable, rules, send, set, switched, turns_at, until, until_turn, watch, written, yours,
 };
 
 /// Snoozes the Figma rule until 07:00, then turns Night Shift off everywhere for an hour.
@@ -225,18 +225,16 @@ fn after_a_crash_night_shift_left_off_by_a_force_is_not_an_outside_change() {
     let staged = crashed.restart_at(at("2026-10-16T23:10:00+02:00"));
     activate(&staged, "com.apple.Terminal");
     // Still off, as the force before the crash wrote it.
-    let effects = staged
-        .report(written(false, custom_hours(), "2026-10-16T23:00:00+02:00"))
-        .effects;
+    let effects = done(staged.report(written(false, custom_hours(), "2026-10-16T23:00:00+02:00")));
 
+    assert_eq!(effects, vec![switched(true)]);
     assert_eq!(
-        effects,
-        vec![
-            switched(true),
-            Effect::ScheduleWakeup {
-                at: at("2026-10-17T07:00:00+02:00").into()
-            },
-        ]
+        staged
+            .report(landing(&staged, true, custom_hours()))
+            .effects,
+        vec![Effect::ScheduleWakeup {
+            at: at("2026-10-17T07:00:00+02:00").into()
+        }]
     );
     assert_eq!(resettable(&staged), Vec::new());
 }
@@ -268,16 +266,16 @@ fn after_a_clean_exit_a_force_still_in_place_comes_back() {
     let staged = stopped.restart_at(at("2026-10-16T23:10:00+02:00"));
     activate(&staged, "com.figma.Desktop");
     // Night Shift as the release on exit left it.
-    let effects = staged.report(reported(true, custom_hours())).effects;
+    let effects = report(&staged, true);
 
+    assert_eq!(effects, vec![switched(false)]);
     assert_eq!(
-        effects,
-        vec![
-            switched(false),
-            Effect::ScheduleWakeup {
-                at: at("2026-10-17T07:00:00+02:00").into()
-            },
-        ]
+        staged
+            .report(landing(&staged, false, custom_hours()))
+            .effects,
+        vec![Effect::ScheduleWakeup {
+            at: at("2026-10-17T07:00:00+02:00").into()
+        }]
     );
     assert_eq!(resettable(&staged), Vec::new());
 }

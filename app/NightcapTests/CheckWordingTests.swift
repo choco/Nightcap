@@ -26,7 +26,7 @@ func permissions(_ browsers: AllowedBrowsers, _ notifications: NotificationPermi
 func reportedSetAside(_ enabled: Bool, _ schedule: Schedule) -> Step {
     .fact(
         .statusChanged(
-            enabled: enabled, schedule: schedule, sunScheduleSetAside: true, writtenAt: nil, switchedBy: .schedule))
+            enabled: enabled, schedule: schedule, sunScheduleSetAside: true, writtenAt: nil))
 }
 
 extension Core {
@@ -228,19 +228,17 @@ struct CheckWordingTests {
 
         core.report(
             fact: .statusChanged(
-                enabled: false, schedule: .off, sunScheduleSetAside: false, writtenAt: nil, switchedBy: .schedule))
+                enabled: false, schedule: .off, sunScheduleSetAside: false, writtenAt: nil))
         #expect(check(core, .nightShift)! == (.ok, "Available, with no schedule."))
 
         core.report(
             fact: .statusChanged(
-                enabled: false, schedule: customHours, sunScheduleSetAside: false, writtenAt: nil, switchedBy: .schedule
-            ))
+                enabled: false, schedule: customHours, sunScheduleSetAside: false, writtenAt: nil))
         #expect(check(core, .nightShift)! == (.ok, "Available, following its schedule: 22:00 to 07:00."))
 
         core.report(
             fact: .statusChanged(
-                enabled: false, schedule: .sunsetToSunrise, sunScheduleSetAside: false, writtenAt: nil,
-                switchedBy: .schedule)
+                enabled: false, schedule: .sunsetToSunrise, sunScheduleSetAside: false, writtenAt: nil)
         )
         #expect(check(core, .nightShift)! == (.ok, "Available, following its schedule: sunset to sunrise."))
     }
@@ -275,6 +273,13 @@ struct CheckWordingTests {
             worded(.nightShift(.noSunTimes))
                 == "macOS hasn’t worked out sunrise and sunset, so Nightcap can’t follow the schedule. "
                 + "Custom hours work without them.")
+    }
+
+    /// Nor does it wait for the writes macOS never shows.
+    @Test func macOSNotRespondingSaysNightcapKeepsTrying() {
+        #expect(
+            worded(.nightShift(.notResponding))
+                == "macOS isn’t responding, so Nightcap can’t switch Night Shift. It’ll keep trying.")
     }
 
     @Test func openingAtLoginSaysWhetherNightcapOpens() throws {

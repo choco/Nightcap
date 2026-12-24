@@ -64,7 +64,6 @@
 				Platform/BrowserAccess.swift,
 				Platform/LoginItemAdapter.swift,
 				Platform/NightShiftStrength.swift,
-				Platform/NightShiftWrites.swift,
 				Platform/ShortcutPress.swift,
 				Platform/SiteIcons.swift,
 				Platform/TintCurve.swift,

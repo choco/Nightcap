@@ -76,6 +76,14 @@ Taking off a place's temporary rule, which puts back its indefinite rule, and fo
 Night Shift switched outside Nightcap, in Control Center or System Settings.
 _Avoid_: external change
 
+**Mark**:
+When Night Shift was last written, by Nightcap or another app, as macOS keeps it while that write stands. The schedule's switches leave none, and clear it.
+_Avoid_: timestamp, override
+
+**Unshown write**:
+A write of Nightcap's that no status report has shown yet, by its mark. Nightcap makes it again after a while if it's still wanted.
+_Avoid_: pending write, echo
+
 **Adoption**:
 Taking an outside change as flipping what the user sees: it takes off what the deciding place says, and sets the other state as its temporary rule, over an indefinite rule or the schedule, or everywhere while nothing says anything yet, until the schedule next turns it back.
 
@@ -174,7 +182,7 @@ _Avoid_: issue, error
 A problem where something the user set up stopped working, such as notifications switched off after being allowed. It lasts until the user restores it or accepts the change.
 
 **Broken**:
-A problem the user can't accept, only fix: an invalid config or ad-hoc rules file, Night Shift unavailable, or sunset to sunrise without sun times for ten minutes.
+A problem the user can't accept, only fix: an invalid config or ad-hoc rules file, Night Shift unavailable, macOS not responding to Nightcap's writes, or sunset to sunrise without sun times for ten minutes.
 
 ### Talking to Nightcap
 

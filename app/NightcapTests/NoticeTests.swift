@@ -103,6 +103,10 @@ struct NoticeTests {
             night?.body
                 == "macOS turned Night Shift’s schedule off. Open Nightcap’s settings to turn Location Services "
                 + "back on, or to keep the schedule off.")
+        let stuck = problem(.nightShift(.notResponding))
+        #expect(stuck?.title == "Nightcap can’t switch Night Shift")
+        #expect(
+            stuck?.body == "macOS isn’t responding. Nightcap will keep trying.")
         let sun = problem(.nightShift(.noSunTimes))
         #expect(sun?.title == "Nightcap can’t follow sunset to sunrise")
         #expect(

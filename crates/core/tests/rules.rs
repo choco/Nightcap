@@ -12,7 +12,7 @@ use nightcap_protocol::{
 
 use common::{
     FIGMA_OFF, accessibility_granted, activate, activate_browser_event, activate_event, ad_hoc,
-    add_rule, app_rule, at, books, check, custom_hours, domain, domain_rule, echo, figma,
+    add_rule, app_rule, at, books, check, custom_hours, domain, domain_rule, done, echo, figma,
     figma_app, forced, host_event, in_books_at_noon, kept_ad_hoc, late, launch, listed, mail,
     minutes, noon, on_by_the_schedule, refusal, reported, resettable, rules, send, set, standing,
     switched, until_turn, yours,
@@ -319,7 +319,7 @@ fn a_rule_the_app_adds_applies_at_once() {
     let staged = on_by_the_schedule().stage().unwrap();
     activate(&staged, "com.figma.Desktop");
 
-    let effects = staged.send(add_rule(figma(), OnOff::Off)).0.effects;
+    let effects = done(staged.send(add_rule(figma(), OnOff::Off)).0);
 
     assert_eq!(effects, vec![switched(false)]);
 }

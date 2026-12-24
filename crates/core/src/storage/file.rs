@@ -203,11 +203,11 @@ mod tests {
     };
 
     use super::{Disk, File, Files, Owned, Paths};
-    use crate::clock::ManualClock;
+    use crate::Fact;
+    use crate::clock::{Clock, ManualClock};
     use crate::server::react::{Input, react};
     use crate::server::start::Setup;
     use crate::server::state::Inner;
-    use crate::{Fact, SwitchedBy};
 
     fn disk(folder: &Path) -> Disk {
         Disk(Paths::in_folder(folder))
@@ -331,7 +331,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // Night Shift on at 23:00 by the custom hours until 07:00, with Mail snoozed.
         let mut inner = started(dir.path());
-        let now = "2026-10-16T23:00:00+02:00".parse().unwrap();
+        let clock = ManualClock::new("2026-10-16T23:00:00+02:00".parse().unwrap());
+        let now = clock.now().at;
         let hours = Schedule::Custom {
             from: TimeOfDay {
                 hour: 22,
@@ -346,9 +347,8 @@ mod tests {
                 schedule: hours,
                 sun_schedule_set_aside: false,
                 written_at: None,
-                switched_by: SwitchedBy::Schedule,
             }),
-            now,
+            clock.now(),
         );
         let mail = RuleIdentity::App("com.apple.mail".parse().unwrap());
         let snooze = Command::Set {

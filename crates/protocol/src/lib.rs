@@ -911,6 +911,8 @@ pub enum NightShiftDetail {
     Available,
     /// This Mac has no Night Shift, or macOS doesn't say how it stands.
     Unavailable,
+    /// macOS takes Nightcap's writes and shows none of them, so Nightcap can't switch it.
+    NotResponding,
     /// macOS has sunset to sunrise set aside, and the schedule off, while Location Services is
     /// off.
     SetAside,
@@ -1780,6 +1782,7 @@ mod tests {
             .chain([
                 CheckDetail::NightShift(NightShiftDetail::Available),
                 CheckDetail::NightShift(NightShiftDetail::Unavailable),
+                CheckDetail::NightShift(NightShiftDetail::NotResponding),
                 CheckDetail::NightShift(NightShiftDetail::SetAside),
                 CheckDetail::NightShift(NightShiftDetail::NoSunTimes),
                 CheckDetail::Accessibility(AccessibilityDetail::Allowed),

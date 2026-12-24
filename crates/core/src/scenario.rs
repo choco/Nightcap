@@ -13,7 +13,7 @@ use nightcap_protocol::{Command, Done, Install, NotSelfManaged, Refusal, Request
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::clock::{Clock, ManualClock};
+use crate::clock::{Clock, ManualClock, Moment};
 use crate::install::install_of;
 use crate::lock::lock;
 use crate::server::react::{Input, ReplyTo, react};
@@ -232,11 +232,11 @@ impl fmt::Debug for Inline {
 impl Inline {
     /// Runs `decide` on the staged core at the time its clock reads, then publishes what it
     /// left, as the core's thread does after each input.
-    pub(crate) fn decide<T>(&self, decide: impl FnOnce(&mut Inner, Timestamp) -> T) -> T {
+    pub(crate) fn decide<T>(&self, decide: impl FnOnce(&mut Inner, Moment) -> T) -> T {
         let mut inner = lock(&self.inner);
         let now = self.clock.now();
         let answer = decide(&mut inner, now);
-        self.published.publish(Snapshot::of(&inner, now));
+        self.published.publish(Snapshot::of(&inner, now.at));
         answer
     }
 }
@@ -375,20 +375,26 @@ impl Staged {
         self.files.put(File::Config, text.map(str::to_owned));
     }
 
-    /// Moves the core's clock to `now`.
+    /// Moves the core's clock to `now`, with the Mac awake meanwhile.
     pub fn set_now(&self, now: Timestamp) {
         self.clock.set(now);
     }
 
+    /// Moves the core's clock to `now` with no time awake passing, as the Mac sleeps or as the
+    /// clock is set, back too.
+    pub fn jump_to(&self, now: Timestamp) {
+        self.clock.jump(now);
+    }
+
     /// The core's clock.
     pub fn now(&self) -> Timestamp {
-        self.clock.now()
+        self.clock.now().at
     }
 
     /// Starts a second core on this one's files, as the same app, as launchd does after a
     /// restart or a crash.
     pub fn restart(&self) -> Self {
-        self.restart_at(self.clock.now())
+        self.restart_at(self.now())
     }
 
     /// As `restart`, with the clock at `now`.

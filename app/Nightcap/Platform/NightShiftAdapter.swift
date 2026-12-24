@@ -85,13 +85,9 @@ final class NightShiftAdapter: NightShiftWriting {
     /// Night Shift and its tint as the peek found them, while one lasts, which ending it puts
     /// back.
     private var peekedFrom: (enabled: Bool, factor: Float)?
-    private var writes = NightShiftWrites()
-    private let onChange: @MainActor () -> Void
-    /// Reads the status again when no report has shown the last write in time.
-    private var reread: DispatchSourceTimer?
-    /// The curve Nightcap's last write moves the tint along, until the report that first shows a
-    /// new write: Nightcap's own starts it playing, and another's drops it.
-    private var waiting: TintCurve?
+    /// The curve Nightcap's last write moves the tint along, with what the write set and the mark
+    /// that stood before it, until a report shows another mark.
+    private var waiting: (curve: TintCurve, enabled: Bool, after: Date?)?
     /// The curve playing, while the mark of the write it follows stands, with the timer that
     /// steps along it.
     private var playing: (curve: TintCurve, mark: Date, timer: DispatchSourceTimer)?
@@ -117,7 +113,6 @@ final class NightShiftAdapter: NightShiftWriting {
             guard Self.matches(methods, of: className, found, log: log) else { return nil }
             classes[className] = found
         }
-        self.onChange = onChange
         client = classes["CBBlueLightClient"]!.init()
         systemClient = classes["BrightnessSystemClient"]!.init()
         getStatus = unsafeBitCast(client.method(for: NSSelectorFromString("getBlueLightStatus:")), to: GetStatus.self)
@@ -188,28 +183,22 @@ final class NightShiftAdapter: NightShiftWriting {
         }
     }
 
-    /// Night Shift's status to report to the core, and whose write it's the first to show, or nil
-    /// when CoreBrightness can't say. Every status Nightcap reports comes from here, so each
-    /// write is told once.
-    func report() -> (status: Status, switchedBy: SwitchedBy)? {
+    /// Night Shift's status to report to the core, or nil when CoreBrightness can't say. A curve
+    /// that waits for its write starts here, so that no step reaches CoreBrightness ahead of the
+    /// write, over the other connection, for the write's own fade to replace. Whose write each
+    /// status shows is the core's to tell (ADR-0004); for the tint, the first new mark on what the
+    /// write set is enough, since another app's write the same way would only fade as the
+    /// schedule does (ADR-0021).
+    func report() -> Status? {
         guard let status else { return nil }
-        let switchedBy = writes.report(
-            enabled: status.enabled, writtenAt: status.writtenAt, now: SuspendingClock().now)
-        switch switchedBy {
-        case .nightcap:
-            // Started here, no step reaches CoreBrightness ahead of the write, over the other
-            // connection, for the write's own fade to replace.
-            if let curve = waiting, let mark = status.writtenAt { play(curve, mark: mark) }
+        if let write = waiting, let mark = status.writtenAt, mark != write.after {
             waiting = nil
-        case .outside:
-            waiting = nil
-        case .schedule:
-            break
+            if status.enabled == write.enabled { play(write.curve, mark: mark) }
         }
         // Another write replaces the mark, and the schedule clears it as it switches Night Shift
         // or as its mode changes, then fades the tint itself.
         if status.writtenAt != playing?.mark { stopPlaying() }
-        return (status, switchedBy)
+        return status
     }
 
     /// Night Shift's state and schedule, or nil when CoreBrightness can't say.
@@ -396,44 +385,20 @@ final class NightShiftAdapter: NightShiftWriting {
     }
 
     /// Ends any peek: switching Night Shift on puts the tint back by itself, and switching it off
-    /// needs the factor left at 0. Writes nothing while Night Shift is already so, or the same
-    /// write is on its way: the core asks again with each input until a report shows it, and
-    /// `rereadStatus()` gives it one when none does in time. Where `tint` has points, the tint
-    /// moves along them from the report that shows the write; without, macOS fades the write as a
-    /// switch (ADR-0021).
+    /// needs the factor left at 0. Writes nothing while Night Shift is already so, as when it
+    /// switched since the core last heard, since even that would replace the mark. Where `tint`
+    /// has points, the tint moves along them from the report that shows the write; without, macOS
+    /// fades the write as a switch (ADR-0021).
     func setEnabled(_ enabled: Bool, tint: [TintPoint]?) {
-        guard writes.needs(enabled, current: status?.enabled, now: SuspendingClock().now) else { return }
+        let before = status
+        guard before?.enabled != enabled else { return }
         guard setEnabledImplementation(client, NSSelectorFromString("setEnabled:"), enabled) else {
             log.error("CoreBrightness refused setEnabled(\(enabled))")
             return
         }
-        writes.wrote(enabled, now: SuspendingClock().now)
-        scheduleReread()
         peekedFrom = nil
         stopPlaying()
-        waiting = tint.flatMap(TintCurve.init)
-    }
-
-    private func scheduleReread() {
-        reread?.cancel()
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now() + .seconds(Int(NightShiftWrites.retryInterval.components.seconds)))
-        timer.setEventHandler { [weak self] in self?.rereadStatus() }
-        timer.resume()
-        reread = timer
-    }
-
-    /// Reports the status again while the last write goes unshown: a write that landed is then
-    /// shown, and one that didn't has the core ask for it again, if it still wants it (ADR-0004).
-    /// While CoreBrightness can't say, as during a restart of its daemon, the core hears that
-    /// instead, and it's asked again for as long as the write would count as Nightcap's; after that,
-    /// the core's own wakeups have it read.
-    private func rereadStatus() {
-        reread = nil
-        guard writes.overdue(now: SuspendingClock().now) else { return }
-        if status == nil, writes.claimed(now: SuspendingClock().now) { scheduleReread() }
-        log.notice("no report showed Nightcap's last write; reading the status again")
-        onChange()
+        waiting = tint.flatMap(TintCurve.init).map { ($0, enabled, before?.writtenAt) }
     }
 
     /// Leaves the rest of the curve to macOS as Nightcap quits: one fade to its next point, which
@@ -441,7 +406,7 @@ final class NightShiftAdapter: NightShiftWriting {
     /// write no report shows yet can reach CoreBrightness ahead of the write, whose own fade then
     /// replaces it.
     func leaveTint() {
-        guard let curve = playing?.curve ?? waiting else { return }
+        guard let curve = playing?.curve ?? waiting?.curve else { return }
         stopPlaying()
         waiting = nil
         guard let next = curve.handOver(at: Date()) else { return }

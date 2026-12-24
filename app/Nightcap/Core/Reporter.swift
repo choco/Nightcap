@@ -118,18 +118,18 @@ final class Reporter {
         core.report(fact: .permissionsChanged(browsers: permissions.browsers, notifications: notifications))
     }
 
-    /// Night Shift as CoreBrightness reports it, and whose write the status is the first to show,
-    /// or that it can't say, for which this returns false.
+    /// Night Shift as CoreBrightness reports it, or that it can't say, for which this returns
+    /// false.
     @discardableResult func reportNightShift() -> Bool {
         guard let nightShift else { return false }
-        guard let (status, switchedBy) = nightShift.report() else {
+        guard let status = nightShift.report() else {
             core.report(fact: .statusUnavailable)
             return false
         }
         core.report(
             fact: .statusChanged(
                 enabled: status.enabled, schedule: status.schedule, sunScheduleSetAside: status.sunScheduleSetAside,
-                writtenAt: status.writtenAt, switchedBy: switchedBy))
+                writtenAt: status.writtenAt))
         return true
     }
 

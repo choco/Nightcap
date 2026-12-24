@@ -16,9 +16,9 @@ use nightcap_protocol::{
 
 use common::{
     FIGMA_OFF, accessibility_granted, activate, activate_browser_event, ad_hoc, add_rule, app_rule,
-    at, begin_trial, custom_hours, domain, echo, end_trial, figma, figma_app, kept_ad_hoc, late,
-    mail, minutes, off_by_the_schedule, on_by_the_schedule, refusal, report, report_host,
-    resettable, rules, send, set, switched, until, until_turn, written, yours,
+    at, begin_trial, custom_hours, domain, done, echo, end_trial, figma, figma_app, kept_ad_hoc,
+    landing, late, mail, minutes, off_by_the_schedule, on_by_the_schedule, refusal, report,
+    report_host, resettable, rules, send, set, switched, until, until_turn, written, yours,
 };
 
 /// The app the trials here give a rule.
@@ -134,24 +134,23 @@ fn the_stand_in_sets_aside_everywheres_rule_until_a_time_and_the_end_puts_it_bac
     send(&staged, set(Place::Everywhere, OnOff::Off, minutes(60)));
     echo(&staged, false);
 
+    assert_eq!(begin_trial(&staged, true), vec![switched(true)]);
     assert_eq!(
-        begin_trial(&staged, true),
-        vec![
-            switched(true),
-            Effect::ScheduleWakeup {
-                at: at("2026-10-17T07:00:00+02:00").into()
-            },
-        ]
+        staged
+            .report(landing(&staged, true, custom_hours()))
+            .effects,
+        vec![Effect::ScheduleWakeup {
+            at: at("2026-10-17T07:00:00+02:00").into()
+        }]
     );
-    echo(&staged, true);
+    assert_eq!(end_trial(&staged), vec![switched(false)]);
     assert_eq!(
-        end_trial(&staged),
-        vec![
-            switched(false),
-            Effect::ScheduleWakeup {
-                at: at("2026-10-17T00:00:00+02:00").into()
-            },
-        ]
+        staged
+            .report(landing(&staged, false, custom_hours()))
+            .effects,
+        vec![Effect::ScheduleWakeup {
+            at: at("2026-10-17T00:00:00+02:00").into()
+        }]
     );
 
     assert_eq!(
@@ -431,18 +430,16 @@ fn a_restart_after_a_crash_mid_trial_puts_night_shift_back_where_the_trial_found
 
     let staged = crashed.restart_at(at("2026-10-16T23:10:00+02:00"));
     // Still on, as the trial wrote it before the crash.
-    let effects = staged
-        .report(written(true, custom_hours(), "2026-10-16T23:00:00+02:00"))
-        .effects;
+    let effects = done(staged.report(written(true, custom_hours(), "2026-10-16T23:00:00+02:00")));
 
+    assert_eq!(effects, vec![switched(false)]);
     assert_eq!(
-        effects,
-        vec![
-            switched(false),
-            Effect::ScheduleWakeup {
-                at: at("2026-10-17T07:00:00+02:00").into()
-            },
-        ]
+        staged
+            .report(landing(&staged, false, custom_hours()))
+            .effects,
+        vec![Effect::ScheduleWakeup {
+            at: at("2026-10-17T07:00:00+02:00").into()
+        }]
     );
     assert_eq!(
         resettable(&staged),

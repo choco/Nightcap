@@ -38,7 +38,7 @@ let customHours = Schedule.custom(from: TimeOfDay(hour: 22, minute: 0), to: Time
 func reported(_ enabled: Bool, _ schedule: Schedule = customHours) -> Step {
     .fact(
         .statusChanged(
-            enabled: enabled, schedule: schedule, sunScheduleSetAside: false, writtenAt: nil, switchedBy: .schedule))
+            enabled: enabled, schedule: schedule, sunScheduleSetAside: false, writtenAt: nil))
 }
 
 /// Night Shift as CoreBrightness reports it after a write at `instant`, by another app such as
@@ -46,8 +46,7 @@ func reported(_ enabled: Bool, _ schedule: Schedule = customHours) -> Step {
 func written(_ enabled: Bool, _ schedule: Schedule = customHours, at instant: String) -> Step {
     .fact(
         .statusChanged(
-            enabled: enabled, schedule: schedule, sunScheduleSetAside: false, writtenAt: at(instant),
-            switchedBy: .outside))
+            enabled: enabled, schedule: schedule, sunScheduleSetAside: false, writtenAt: at(instant)))
 }
 
 /// The names of the apps the tests bring to the front, as macOS tells them to the menu.

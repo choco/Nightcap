@@ -12,6 +12,7 @@ pub(crate) mod start;
 pub(crate) mod state;
 pub(crate) mod turn;
 pub(crate) mod watch;
+pub(crate) mod writes;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
@@ -76,7 +77,7 @@ impl Server<'_> {
             match mail {
                 Mail::Input(input) => {
                     let (outcome, answer) = react(&mut inner, input, now);
-                    let snapshot = self.published.publish(Snapshot::of(&inner, now));
+                    let snapshot = self.published.publish(Snapshot::of(&inner, now.at));
                     if let Some((reply, answer)) = answer {
                         // The receiver is gone only if the client already hung up, and then no
                         // one is waiting.
@@ -86,7 +87,7 @@ impl Server<'_> {
                 }
                 Mail::Stop { reply } => {
                     let (outcome, _) = react(&mut inner, Input::Terminating, now);
-                    self.published.publish(Snapshot::of(&inner, now));
+                    self.published.publish(Snapshot::of(&inner, now.at));
                     if let Some(socket) = self.socket
                         && let Err(error) = std::fs::remove_file(socket)
                     {
@@ -120,9 +121,7 @@ pub(crate) mod tests {
     use crate::server::start::Setup;
     use crate::server::state::Inner;
     use crate::storage::file::{Memory, Paths};
-    use crate::{
-        AppCommand, Cause, Core, Effect, Fact, Outcome, Reply, Runs, Snapshot, SwitchedBy,
-    };
+    use crate::{AppCommand, Cause, Core, Effect, Fact, Outcome, Reply, Runs, Snapshot};
 
     /// An outcome as the listener hears it, with the snapshot its input left.
     pub(crate) type Heard = (Outcome, Arc<Snapshot>);
@@ -152,7 +151,7 @@ pub(crate) mod tests {
 
     impl Stage {
         pub(crate) fn now(&self) -> jiff::Timestamp {
-            self.clock.now()
+            self.clock.now().at
         }
     }
 
@@ -204,11 +203,6 @@ pub(crate) mod tests {
             },
             sun_schedule_set_aside: false,
             written_at: written_at.map(|at| at.parse::<jiff::Timestamp>().unwrap().into()),
-            switched_by: if written_at.is_some() {
-                SwitchedBy::Nightcap
-            } else {
-                SwitchedBy::Schedule
-            },
         }
     }
 
@@ -243,10 +237,18 @@ pub(crate) mod tests {
         );
         assert_eq!(
             next(&outcomes).effects,
-            vec![Effect::SetNightShift {
-                enabled: true,
-                tint: None,
-            }]
+            vec![
+                Effect::SetNightShift {
+                    enabled: true,
+                    tint: None,
+                },
+                Effect::ScheduleWakeup {
+                    at: "2026-10-16T12:00:05+02:00"
+                        .parse::<jiff::Timestamp>()
+                        .unwrap()
+                        .into()
+                }
+            ]
         );
         assert_eq!(next(&outcomes), Outcome::new(Cause::Fact));
     }

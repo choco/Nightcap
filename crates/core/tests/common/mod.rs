@@ -11,8 +11,10 @@
     reason = "clippy.toml lets tests unwrap and panic, but not the helpers they share"
 )]
 
+use std::sync::atomic::{AtomicI64, Ordering};
+
 use jiff::{SignedDuration, Timestamp};
-use nightcap_core::{AppCommand, Effect, Fact, File, Outcome, Scenario, Staged, SwitchedBy};
+use nightcap_core::{AppCommand, Effect, Fact, File, Outcome, Scenario, Staged};
 use nightcap_protocol::{
     AllowedBrowsers, Answer, Check, CheckDetail, CheckKind, CheckState, Command, Front, Lasting,
     Length, ListedRule, NotificationPermission, OnOff, Payload, Place, PlaceInFront, Query,
@@ -93,10 +95,20 @@ pub(crate) fn in_books_at_noon() -> Scenario {
         .then(activate_event("com.apple.iBooksX"))
 }
 
-/// Sends a command as the CLI does, with its effects and the response.
+/// What an outcome has the shell do beside its wakeup, which each write moves to read the status
+/// again until a report shows it (ADR-0004), and the report back.
+pub(crate) fn done(outcome: Outcome) -> Vec<Effect> {
+    let wakeup =
+        |effect: &Effect| matches!(effect, Effect::ScheduleWakeup { .. } | Effect::CancelWakeup);
+    (outcome.effects.into_iter())
+        .filter(|effect| !wakeup(effect))
+        .collect()
+}
+
+/// Sends a command as the CLI does, with what it has the shell do and the response.
 pub(crate) fn send(staged: &Staged, command: Command) -> (Vec<Effect>, Response) {
     let (outcome, response) = staged.request(Request::Command(command));
-    (outcome.unwrap().effects, response)
+    (done(outcome.unwrap()), response)
 }
 
 /// What `queries` answer over the socket, in the order asked, as the CLI asks them in one
@@ -175,7 +187,6 @@ pub(crate) fn reported(enabled: bool, schedule: Schedule) -> Fact {
         schedule,
         sun_schedule_set_aside: false,
         written_at: None,
-        switched_by: SwitchedBy::Schedule,
     }
 }
 
@@ -187,7 +198,6 @@ pub(crate) fn written(enabled: bool, schedule: Schedule, instant: &str) -> Fact 
         schedule,
         sun_schedule_set_aside: false,
         written_at: Some(at(instant).into()),
-        switched_by: SwitchedBy::Outside,
     }
 }
 
@@ -203,7 +213,7 @@ pub(crate) fn custom_hours() -> Schedule {
 }
 
 pub(crate) fn report(staged: &Staged, enabled: bool) -> Vec<Effect> {
-    staged.report(reported(enabled, custom_hours())).effects
+    done(staged.report(reported(enabled, custom_hours())))
 }
 
 /// Night Shift on the custom hours as CoreBrightness reports it once Nightcap's own write
@@ -213,16 +223,22 @@ pub(crate) fn echo(staged: &Staged, enabled: bool) -> Vec<Effect> {
 }
 
 /// Night Shift on `schedule` as CoreBrightness reports it once Nightcap's own write lands,
-/// marked as written now.
+/// marked as written just after now.
 pub(crate) fn echo_on(staged: &Staged, enabled: bool, schedule: Schedule) -> Vec<Effect> {
-    let landed = Fact::StatusChanged {
+    done(staged.report(landing(staged, enabled, schedule)))
+}
+
+/// Night Shift on `schedule` as CoreBrightness reports it once a write lands, marked as written
+/// just after now, at a time no other write has.
+pub(crate) fn landing(staged: &Staged, enabled: bool, schedule: Schedule) -> Fact {
+    static LANDED: AtomicI64 = AtomicI64::new(1);
+    let after = SignedDuration::from_micros(LANDED.fetch_add(1, Ordering::Relaxed));
+    Fact::StatusChanged {
         enabled,
         schedule,
         sun_schedule_set_aside: false,
-        written_at: Some(staged.now().into()),
-        switched_by: SwitchedBy::Nightcap,
-    };
-    staged.report(landed).effects
+        written_at: Some((staged.now() + after).into()),
+    }
 }
 
 /// Night Shift written `enabled`, which macOS fades as a switch (ADR-0021).
@@ -269,7 +285,7 @@ pub(crate) fn launch(staged: &Staged) -> Outcome {
 }
 
 pub(crate) fn activate(staged: &Staged, bundle_id: &str) -> Vec<Effect> {
-    staged.report(activate_event(bundle_id)).effects
+    done(staged.report(activate_event(bundle_id)))
 }
 
 /// An app that isn't a browser comes to the front.
@@ -281,7 +297,7 @@ pub(crate) fn activate_event(bundle_id: &str) -> Fact {
 }
 
 pub(crate) fn activate_browser(staged: &Staged, bundle_id: &str) -> Vec<Effect> {
-    staged.report(activate_browser_event(bundle_id)).effects
+    done(staged.report(activate_browser_event(bundle_id)))
 }
 
 /// A browser comes to the front, running as `pid_of` has it.
@@ -307,7 +323,7 @@ fn pid_of(bundle_id: &str) -> i32 {
 }
 
 pub(crate) fn report_host(staged: &Staged, generation: u64, host: &str) -> Vec<Effect> {
-    staged.report(host_event(generation, host)).effects
+    done(staged.report(host_event(generation, host)))
 }
 
 /// The watched browser's host, read under `generation`.
@@ -471,12 +487,10 @@ pub(crate) fn found(staged: &Staged, kind: CheckKind) -> Option<(CheckDetail, Ch
 
 /// Begins a trial as the app does, standing in for the schedule if `stands_in`.
 pub(crate) fn begin_trial(staged: &Staged, stands_in: bool) -> Vec<Effect> {
-    staged
-        .send_app(AppCommand::BeginTrial { stands_in })
-        .effects
+    done(staged.send_app(AppCommand::BeginTrial { stands_in }))
 }
 
 /// Ends the trial as the app does.
 pub(crate) fn end_trial(staged: &Staged) -> Vec<Effect> {
-    staged.send_app(AppCommand::EndTrial).effects
+    done(staged.send_app(AppCommand::EndTrial))
 }

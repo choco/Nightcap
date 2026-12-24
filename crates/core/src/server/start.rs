@@ -11,6 +11,7 @@ use crate::rules::{Context, Rules};
 use crate::schedule::{SunTimes, Timeline};
 use crate::server::state::{Facts, Inner, Loaded, Session};
 use crate::server::watch::Watching;
+use crate::server::writes::Writes;
 use crate::setup::SetupState;
 use crate::storage::config::{self, NightShiftConfig};
 use crate::storage::file::Files;
@@ -28,7 +29,7 @@ pub(crate) struct Setup {
 impl Inner {
     /// The core as it finds its files, with nothing reported yet.
     pub(crate) fn start(setup: Setup) -> Self {
-        let now = setup.clock.now();
+        let now = setup.clock.now().at;
         let store = saved_state::Store::new(setup.files.clone());
         let mut persisted = store.load();
         persisted.expire(now);
@@ -58,8 +59,7 @@ impl Inner {
             ad_hoc_store,
             facts: Facts {
                 night_shift: NightShift::Unavailable,
-                written_at: None,
-                on_its_way: None,
+                writes: Writes::default(),
                 left: persisted.left(),
                 unread_since: None,
                 session: Session::Active,

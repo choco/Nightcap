@@ -9,7 +9,7 @@
 
 mod common;
 
-use nightcap_core::{Effect, Fact, Scenario, Staged, SwitchedBy};
+use nightcap_core::{Effect, Fact, Scenario, Staged};
 use nightcap_protocol::{Command, Done, Payload, Refusal, Response, Schedule, TimeOfDay};
 
 use common::{
@@ -332,7 +332,6 @@ fn the_configs_sunset_to_sunrise_counts_as_applied_while_macos_has_it_set_aside(
         schedule: Schedule::Off,
         sun_schedule_set_aside: true,
         written_at: None,
-        switched_by: SwitchedBy::Schedule,
     });
 
     let staged = staged.restart();

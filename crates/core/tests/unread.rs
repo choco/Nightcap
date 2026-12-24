@@ -9,16 +9,16 @@
 
 mod common;
 
-use nightcap_core::{AppCommand, Effect, Fact, File, Scenario, Staged, SwitchedBy};
+use nightcap_core::{AppCommand, Effect, Fact, File, Scenario, Staged};
 use nightcap_protocol::{
     CheckDetail, CheckKind, CheckState, Command, Lasting, NightShift, NightShiftDetail,
     NightShiftState, OnOff, Place, Refusal, RuleEnd, Schedule, TimeOfDay,
 };
 
 use common::{
-    FIGMA_OFF, activate, adopted, at, custom_hours, echo, echo_on, figma_app, forced, found, late,
-    minutes, noon, off_by_the_schedule, on_by_the_schedule, refusal, reported, resettable, send,
-    set, switched, turns_at, until_turn, written, yours, zurich_sun,
+    FIGMA_OFF, activate, adopted, at, custom_hours, done, echo, echo_on, figma_app, forced, found,
+    late, minutes, noon, off_by_the_schedule, on_by_the_schedule, refusal, reported, resettable,
+    send, set, switched, turns_at, until_turn, written, yours, zurich_sun,
 };
 
 const UNKNOWN: NightShiftState = NightShiftState {
@@ -282,7 +282,6 @@ fn standing(enabled: bool, instant: &str) -> Fact {
         schedule: custom_hours(),
         sun_schedule_set_aside: false,
         written_at: Some(at(instant).into()),
-        switched_by: SwitchedBy::Schedule,
     }
 }
 
@@ -331,13 +330,13 @@ fn reading_night_shift_again_with_nothing_new_changes_nothing() {
 }
 
 #[test]
-fn reading_night_shift_again_before_nightcaps_write_lands_has_it_written_again() {
+fn reading_night_shift_again_before_nightcaps_write_lands_leaves_it_on_its_way() {
     let staged = on_by_the_schedule().config(FIGMA_OFF).stage().unwrap();
     activate(&staged, "com.figma.Desktop");
 
     let effects = staged.report(reported(true, custom_hours())).effects;
 
-    assert_eq!(effects, vec![switched(false)]);
+    assert_eq!(effects, Vec::new());
     assert_eq!(echo(&staged, false), Vec::new());
     assert_eq!(resettable(&staged), Vec::new());
 }
@@ -399,13 +398,9 @@ fn reports_that_come_late_and_together_leave_night_shift_where_the_last_app_want
     activate(&staged, "com.figma.Desktop");
     activate(&staged, "com.apple.mail");
 
-    let effects: Vec<_> = staged
-        .deliver_held()
-        .into_iter()
-        .flat_map(|outcome| outcome.effects)
-        .collect();
+    let effects: Vec<_> = staged.deliver_held().into_iter().flat_map(done).collect();
 
-    assert_eq!(effects.last(), Some(&switched(true)));
+    assert_eq!(effects, vec![switched(true)]);
     assert_eq!(echo(&staged, true), Vec::new());
     assert_eq!(resettable(&staged), Vec::new());
 }

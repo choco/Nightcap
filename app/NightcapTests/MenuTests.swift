@@ -250,13 +250,11 @@ struct MenuTests {
 
         core.report(
             fact: .statusChanged(
-                enabled: true, schedule: .sunsetToSunrise, sunScheduleSetAside: false, writtenAt: nil,
-                switchedBy: .schedule))
+                enabled: true, schedule: .sunsetToSunrise, sunScheduleSetAside: false, writtenAt: nil))
         #expect(core.appRow?.title == "Turn Off in iTerm2")
         core.report(
             fact: .statusChanged(
-                enabled: false, schedule: .sunsetToSunrise, sunScheduleSetAside: false, writtenAt: nil,
-                switchedBy: .schedule)
+                enabled: false, schedule: .sunsetToSunrise, sunScheduleSetAside: false, writtenAt: nil)
         )
         #expect(core.appRow?.title == "Turn On in iTerm2")
     }
@@ -534,7 +532,7 @@ struct MenuTests {
 
         core.report(
             fact: .statusChanged(
-                enabled: false, schedule: .off, sunScheduleSetAside: true, writtenAt: nil, switchedBy: .schedule))
+                enabled: false, schedule: .off, sunScheduleSetAside: true, writtenAt: nil))
 
         #expect(core.menu().problemLine == Menu.ProblemLine(title: "1 Thing Needs Attention…", subtitle: "Night Shift"))
     }

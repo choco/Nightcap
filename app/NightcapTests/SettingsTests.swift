@@ -123,7 +123,7 @@ struct SettingsTests {
 
         core.report(
             fact: .statusChanged(
-                enabled: false, schedule: .off, sunScheduleSetAside: true, writtenAt: nil, switchedBy: .schedule))
+                enabled: false, schedule: .off, sunScheduleSetAside: true, writtenAt: nil))
         #expect(
             settings(core).check(.nightShift)
                 == Settings.CheckStatus(
@@ -135,8 +135,7 @@ struct SettingsTests {
 
         core.report(
             fact: .statusChanged(
-                enabled: true, schedule: .sunsetToSunrise, sunScheduleSetAside: false, writtenAt: nil,
-                switchedBy: .schedule))
+                enabled: true, schedule: .sunsetToSunrise, sunScheduleSetAside: false, writtenAt: nil))
         #expect(settings(core).check(.nightShift) == following)
     }
 

@@ -65,6 +65,7 @@ struct Notice: Equatable {
     init?(problem detail: CheckDetail, words: Wording) {
         let notice: (title: String, body: String)
         switch detail {
+        case .nightShift(.notResponding): notice = words.notResponding
         case .nightShift(.setAside): notice = words.scheduleSetAside
         case .nightShift(.noSunTimes): notice = words.noSunTimes
         case .accessibility(.notAllowed): notice = words.accessibilityNotAllowed

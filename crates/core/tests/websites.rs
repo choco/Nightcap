@@ -11,9 +11,9 @@ use nightcap_protocol::{
 
 use common::{
     accessibility_granted, activate, activate_browser, activate_browser_event,
-    activate_instance_event, add_rule, custom_hours, domain_rule, echo, late, minutes, noon,
-    on_by_the_schedule, on_figma, only, permissions, refusal, report_host, reported, resettable,
-    send, set, switched, until_turn, watch, with_figma_domain, yours,
+    activate_instance_event, add_rule, at, custom_hours, domain_rule, done, echo, late, minutes,
+    noon, on_by_the_schedule, on_figma, only, permissions, refusal, report_host, reported,
+    resettable, send, set, switched, until_turn, watch, with_figma_domain, yours,
 };
 
 /// Website checking is useless without Accessibility, so tests about it start granted.
@@ -133,8 +133,9 @@ fn a_command_ends_the_wait_for_its_watch_alone() {
     activate_browser(&staged, "com.google.Chrome");
     send(&staged, Command::Off);
 
-    // Asked again until the status shows the write (ADR-0004).
-    assert_eq!(staged.report(Fact::Woke).effects, vec![switched(false)]);
+    // Made again where no status shows the write (ADR-0004).
+    staged.set_now(at("2026-10-16T23:00:05+02:00"));
+    assert_eq!(done(staged.report(Fact::Woke)), vec![switched(false)]);
     echo(&staged, false);
     send(&staged, Command::On);
     echo(&staged, true);
@@ -168,12 +169,10 @@ fn a_refused_command_leaves_a_new_watch_waiting_for_its_first_read() {
 fn an_unreadable_host_leaves_only_app_rules() {
     let staged = on_figma().stage().unwrap();
 
-    let effects = staged
-        .report(Fact::HostChanged {
-            generation: 1,
-            host: None,
-        })
-        .effects;
+    let effects = done(staged.report(Fact::HostChanged {
+        generation: 1,
+        host: None,
+    }));
 
     assert_eq!(effects, vec![switched(true)]);
     assert_eq!(staged.core().snapshot().front().watch, FrontWatch::Watching);
@@ -363,7 +362,7 @@ fn losing_the_browser_in_front_ends_its_watch_and_drops_its_host_without_an_app_
         NotificationPermission::Granted,
     ));
 
-    assert_eq!(lost.effects, vec![Effect::StopWatching, switched(true)]);
+    assert_eq!(done(lost), vec![Effect::StopWatching, switched(true)]);
     let front = staged.core().snapshot().front();
     assert_eq!((front.watch, front.host), (FrontWatch::NotAllowed, None));
     echo(&staged, true);

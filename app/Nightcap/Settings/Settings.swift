@@ -205,7 +205,8 @@ struct Settings: Equatable {
         case .openAtLogin(.removed):
             (send(words.openAtLoginAgain, .openAtLogin(.on)), send(words.dontOpenAtLogin, .openAtLogin(.off)))
         case .configFile(.error): (send(words.reload, .reload), nil)
-        case .nightShift(.available), .nightShift(.unavailable), .nightShift(.noSunTimes), .accessibility(.allowed),
+        case .nightShift(.available), .nightShift(.unavailable), .nightShift(.notResponding),
+            .nightShift(.noSunTimes), .accessibility(.allowed),
             .accessibility(.chosenBrowsers), .accessibility(.notNeeded), .notifications(.allowed),
             .openAtLogin(.opens), .openAtLogin(.off), .configFile(.valid), .configFile(.missing), .adHocRules:
             (nil, nil)

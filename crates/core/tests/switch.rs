@@ -10,9 +10,9 @@ use nightcap_protocol::{
 };
 
 use common::{
-    FIGMA_OFF, activate, adopted, app_rule, at, custom_hours, echo, figma_app, forced, late,
-    minutes, noon, off_by_the_schedule, on_by_the_schedule, refusal, report, reported, resettable,
-    send, set, switched, until, until_turn, written, yours,
+    FIGMA_OFF, activate, adopted, app_rule, at, custom_hours, done, echo, figma_app, forced,
+    landing, late, minutes, noon, off_by_the_schedule, on_by_the_schedule, refusal, report,
+    reported, resettable, send, set, switched, until, until_turn, written, yours,
 };
 
 /// The answer to a command that leaves Night Shift on at 23:00 by the custom hours.
@@ -149,7 +149,7 @@ fn an_indefinite_rule_outlasts_sunrise_and_sunset() {
     staged.report(Fact::TimerFired);
     // macOS fades the tint out and performs its own transition over the rule's write, and
     // Nightcap puts Night Shift back on (ADR-0021).
-    let effects = staged.report(reported(false, custom_hours())).effects;
+    let effects = report(&staged, false);
 
     assert_eq!(effects, vec![switched(true)]);
     assert_eq!(
@@ -183,27 +183,18 @@ fn a_rule_until_a_time_gives_back_what_was_under_it() {
     let staged = on_by_the_schedule().stage().unwrap();
 
     let (effects, _) = send(&staged, set(Place::Everywhere, OnOff::Off, minutes(30)));
+    assert_eq!(effects, vec![switched(false)]);
     assert_eq!(
-        effects,
-        vec![
-            switched(false),
-            Effect::ScheduleWakeup {
-                at: at("2026-10-16T23:30:00+02:00").into()
-            },
-        ]
+        staged
+            .report(landing(&staged, false, custom_hours()))
+            .effects,
+        vec![Effect::ScheduleWakeup {
+            at: at("2026-10-16T23:30:00+02:00").into()
+        }]
     );
-    echo(&staged, false);
 
     staged.set_now(at("2026-10-16T23:30:00+02:00"));
-    assert_eq!(
-        staged.report(Fact::TimerFired).effects,
-        vec![
-            switched(true),
-            Effect::ScheduleWakeup {
-                at: at("2026-10-17T07:00:00+02:00").into()
-            },
-        ]
-    );
+    assert_eq!(done(staged.report(Fact::TimerFired)), vec![switched(true)]);
     assert_eq!(resettable(&staged), Vec::new());
 }
 
@@ -372,7 +363,7 @@ fn everywheres_indefinite_rule_comes_back_when_a_temporary_one_over_it_ends() {
     staged.set_now(at("2026-10-17T22:00:00+02:00"));
     staged.report(Fact::TimerFired);
     // macOS performs its own transition, and Nightcap puts Night Shift back off.
-    let effects = staged.report(reported(true, custom_hours())).effects;
+    let effects = report(&staged, true);
     assert_eq!(effects, vec![switched(false)]);
 }
 
@@ -380,7 +371,7 @@ fn everywheres_indefinite_rule_comes_back_when_a_temporary_one_over_it_ends() {
 fn until_a_picked_time_is_a_rule_that_ends_then() {
     let staged = on_by_the_schedule().stage().unwrap();
 
-    let (effects, _) = send(
+    send(
         &staged,
         set(
             Place::Everywhere,
@@ -389,9 +380,14 @@ fn until_a_picked_time_is_a_rule_that_ends_then() {
         ),
     );
 
-    assert!(effects.contains(&Effect::ScheduleWakeup {
-        at: at("2026-10-17T00:15:00+02:00").into()
-    }));
+    assert_eq!(
+        staged
+            .report(landing(&staged, false, custom_hours()))
+            .effects,
+        vec![Effect::ScheduleWakeup {
+            at: at("2026-10-17T00:15:00+02:00").into()
+        }]
+    );
     assert_eq!(
         resettable(&staged),
         vec![yours(

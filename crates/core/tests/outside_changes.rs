@@ -13,9 +13,10 @@ use nightcap_core::{Cause, Effect, Fact, Outcome, Scenario, Staged};
 use nightcap_protocol::{Command, Lasting, Length, OnOff, Place, RuleEnd, Schedule, TimeOfDay};
 
 use common::{
-    FIGMA_OFF, activate, adopted, at, custom_hours, echo, echo_on, figma, figma_app, forced, late,
-    minutes, noon, off_by_the_schedule, on_by_the_schedule, report, report_zurich_sun, reported,
-    resettable, send, set, switched, turns_at, until, until_turn, written, yours, zurich_sun,
+    FIGMA_OFF, activate, adopted, at, custom_hours, done, echo, echo_on, figma, figma_app, forced,
+    late, minutes, noon, off_by_the_schedule, on_by_the_schedule, report, report_zurich_sun,
+    reported, resettable, send, set, switched, turns_at, until, until_turn, written, yours,
+    zurich_sun,
 };
 
 #[test]
@@ -156,7 +157,7 @@ fn a_transition_macos_performs_however_late_is_not_an_outside_change() {
     staged.report(Fact::TimerFired);
 
     staged.set_now(at("2026-10-16T22:30:00+02:00"));
-    let effects = staged.report(reported(true, custom_hours())).effects;
+    let effects = report(&staged, true);
 
     assert_eq!(effects, vec![switched(false)]);
     assert_eq!(resettable(&staged), Vec::new());
@@ -185,10 +186,7 @@ fn nightcaps_own_write_landing_after_the_front_app_moved_on_is_not_an_outside_ch
 #[test]
 fn a_command_that_changes_what_nightcap_wants_before_its_write_lands_is_not_undone() {
     let staged = on_by_the_schedule().stage().unwrap();
-    assert_eq!(
-        staged.send(Command::Toggle).0.effects,
-        vec![switched(false)]
-    );
+    assert_eq!(done(staged.send(Command::Toggle).0), vec![switched(false)]);
     // `nightcap on`, before the shortcut's write lands.
     assert_eq!(send(&staged, Command::On).0, Vec::new());
 
@@ -472,9 +470,7 @@ fn returning_to_the_session_puts_night_shift_where_nightcap_wants_it() {
         Vec::new()
     );
     // The shell's fresh read: still off, as the rule until a time left it.
-    let effects = staged
-        .report(written(false, custom_hours(), "2026-10-16T23:00:00+02:00"))
-        .effects;
+    let effects = done(staged.report(written(false, custom_hours(), "2026-10-16T23:00:00+02:00")));
 
     assert_eq!(effects, vec![switched(true)]);
     assert_eq!(resettable(&staged), Vec::new());

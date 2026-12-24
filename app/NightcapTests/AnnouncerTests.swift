@@ -144,7 +144,7 @@ struct AnnouncerTests {
             let unavailable = announcer.heard(.fact, core.snapshot())
             core.report(
                 fact: .statusChanged(
-                    enabled: false, schedule: .off, sunScheduleSetAside: true, writtenAt: nil, switchedBy: .schedule))
+                    enabled: false, schedule: .off, sunScheduleSetAside: true, writtenAt: nil))
             let setAside = announcer.heard(.fact, core.snapshot())
 
             #expect(unavailable.isEmpty)

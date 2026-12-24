@@ -307,7 +307,7 @@ impl From<&protocol::Check> for Problem {
 #[cfg(test)]
 #[cfg(debug_assertions)]
 mod tests {
-    use nightcap_core::{AppCommand, Fact, Scenario, SwitchedBy};
+    use nightcap_core::{AppCommand, Fact, Scenario};
     use nightcap_protocol::{
         AllowedBrowsers, BundleId, CheckKind, CheckState, Command, Domain, FrontWatch, Lasting,
         NotificationPermission, Place, Schedule, TimeOfDay, TrialState, WebsiteChecking,
@@ -333,7 +333,6 @@ mod tests {
             },
             sun_schedule_set_aside: false,
             written_at: None,
-            switched_by: SwitchedBy::Schedule,
         }
     }
 

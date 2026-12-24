@@ -6,7 +6,7 @@
 mod common;
 
 use jiff::SignedDuration;
-use nightcap_core::{AppCommand, Fact, Scenario, Staged, SwitchedBy};
+use nightcap_core::{AppCommand, Fact, Scenario, Staged};
 use nightcap_protocol::{
     About, AccessibilityDetail, AllowedBrowsers, Answer, Check, CheckDetail, CheckState, Checks,
     Command, ConfigState, Decision, ExportFormat, Front, FrontWatch, Inherited, Install, Lasting,
@@ -141,7 +141,6 @@ fn night_shift_answers_sunset_to_sunrise_set_aside_as_the_schedule_off() {
             schedule: Schedule::Off,
             sun_schedule_set_aside: true,
             written_at: None,
-            switched_by: SwitchedBy::Schedule,
         })
         .stage()
         .unwrap();

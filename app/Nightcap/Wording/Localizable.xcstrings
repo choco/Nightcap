@@ -844,6 +844,9 @@
     "Its update window is open behind your other windows." : {
 
     },
+    "It’ll keep trying." : {
+
+    },
     "It’s a folder, not a file." : {
 
     },
@@ -1069,6 +1072,9 @@
     "Nightcap can’t follow sunset to sunrise" : {
 
     },
+    "Nightcap can’t switch Night Shift" : {
+
+    },
     "Nightcap couldn’t make that change" : {
 
     },
@@ -1133,6 +1139,9 @@
 
     },
     "Nightcap updated to %@" : {
+
+    },
+    "Nightcap will keep trying." : {
 
     },
     "Nightcap · %lld of %lld" : {
@@ -1963,6 +1972,12 @@
 
     },
     "macOS is waiting for your approval in Login Items." : {
+
+    },
+    "macOS isn’t responding, so Nightcap can’t switch Night Shift." : {
+
+    },
+    "macOS isn’t responding." : {
 
     },
     "macOS turned Night Shift’s schedule off." : {

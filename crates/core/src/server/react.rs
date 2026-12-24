@@ -7,6 +7,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use nightcap_protocol::{Command, Done, Refusal};
 
+use crate::clock::Moment;
 use crate::schedule::SunTimes;
 use crate::server::messages::{Replied, Reply};
 use crate::server::state::Inner;
@@ -52,8 +53,8 @@ fn replied(ticket: Option<u64>, answer: Result<Done, Refusal>) -> Option<Replied
 /// apply, then the input, then the turn works out what the shell must do as the input left
 /// things, and saves. Gives the outcome, and the answer the CLI waits on, to send once the
 /// snapshot the input left is published.
-pub(crate) fn react(inner: &mut Inner, input: Input, now: Timestamp) -> (Outcome, Option<Answer>) {
-    inner.catch_up(now);
+pub(crate) fn react(inner: &mut Inner, input: Input, now: Moment) -> (Outcome, Option<Answer>) {
+    inner.catch_up(now.at);
     let (cause, mut effects, reply, answer) = match input {
         Input::Fact(fact) => {
             let cause = match fact {
@@ -65,27 +66,30 @@ pub(crate) fn react(inner: &mut Inner, input: Input, now: Timestamp) -> (Outcome
             (cause, effects, None, None)
         }
         Input::Command(command, ReplyTo::App(ticket)) => {
-            let (effects, answer) = inner.command(&command, now);
+            let (effects, answer) = inner.command(&command, now.at);
             (Cause::Command, effects, replied(ticket, answer), None)
         }
         Input::Command(command, ReplyTo::Cli(waiter)) => {
-            let (effects, answer) = inner.command(&command, now);
+            let (effects, answer) = inner.command(&command, now.at);
             (Cause::Command, effects, None, Some((waiter, answer)))
         }
         Input::AppCommand(command, ticket) => {
-            let done = inner.app_command(command, now);
+            let done = inner.app_command(command, now.at);
             (Cause::Command, Vec::new(), replied(ticket, Ok(done)), None)
         }
         Input::Terminating => {
             // Nightcap can't tell a restart from being removed, so it never leaves a force
             // behind (ADR-0008), nor Night Shift on for a trial's stand-in (ADR-0016).
-            inner.rules.release(&inner.facts.timeline, now);
+            inner.rules.release(&inner.facts.timeline, now.at);
             (Cause::Quit, Vec::new(), None, None)
         }
     };
     effects.extend(inner.rewatch());
-    effects.extend(inner.enforce(now));
-    effects.extend(inner.reschedule(now));
+    effects.extend(inner.enforce(cause, now));
+    // No wakeup comes once the app has quit.
+    if cause != Cause::Quit {
+        effects.extend(inner.reschedule(now));
+    }
     inner.save();
     (
         Outcome {
@@ -99,7 +103,7 @@ pub(crate) fn react(inner: &mut Inner, input: Input, now: Timestamp) -> (Outcome
 
 impl Inner {
     /// What a fact changes, and the effects it calls for itself.
-    fn fact(&mut self, fact: Fact, now: Timestamp) -> Vec<Effect> {
+    fn fact(&mut self, fact: Fact, now: Moment) -> Vec<Effect> {
         match fact {
             Fact::Launched => return self.launched().into_iter().collect(),
             Fact::AppActivated {
@@ -117,7 +121,6 @@ impl Inner {
                 schedule,
                 sun_schedule_set_aside,
                 written_at,
-                switched_by,
             } => {
                 // A shell bug, logged rather than a panic, which would stop the app (ADR-0002).
                 let written_at = written_at.and_then(|at| {
@@ -128,18 +131,11 @@ impl Inner {
                         .ok()
                 });
                 return self
-                    .status_changed(
-                        enabled,
-                        schedule,
-                        sun_schedule_set_aside,
-                        written_at,
-                        switched_by,
-                        now,
-                    )
+                    .status_changed(enabled, schedule, sun_schedule_set_aside, written_at, now)
                     .into_iter()
                     .collect();
             }
-            Fact::StatusUnavailable => self.status_unavailable(now),
+            Fact::StatusUnavailable => self.status_unavailable(now.at),
             Fact::StrengthChanged { value } => self.strength_reported(value),
             // The shell's timer is spent, whether or not what it waited for came due.
             Fact::TimerFired => self.wakeup = None,
@@ -160,13 +156,13 @@ impl Inner {
                     }
                 };
                 self.facts.timeline.sun_times = sun_times;
-                self.rules.expire(&self.facts.timeline, now);
+                self.rules.expire(&self.facts.timeline, now.at);
             }
             Fact::TimeZoneChanged { iana_id } => match TimeZone::get(&iana_id) {
                 Ok(zone) => {
                     tracing::info!("time zone changed to {iana_id}");
                     self.facts.timeline.zone = zone;
-                    self.rules.expire(&self.facts.timeline, now);
+                    self.rules.expire(&self.facts.timeline, now.at);
                 }
                 Err(error) => {
                     tracing::error!("keeping the old time zone: {iana_id} is unknown: {error}");

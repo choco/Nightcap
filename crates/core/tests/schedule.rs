@@ -11,9 +11,9 @@ use nightcap_core::{Effect, Fact, Scenario, Staged, TintPoint};
 use nightcap_protocol::{Lasting, NightShift, OnOff, Place, Schedule, TimeOfDay};
 
 use common::{
-    activate, at, custom_hours, echo, forced_at, minutes, off_by_the_schedule, on_by_the_schedule,
-    report_zurich_sun, reported, resettable, send, set, switched, until_turn, written, yours,
-    zurich_sun,
+    activate, at, custom_hours, done, echo, forced_at, landing, minutes, off_by_the_schedule,
+    on_by_the_schedule, report_zurich_sun, reported, resettable, send, set, switched, until_turn,
+    written, yours, zurich_sun,
 };
 
 #[test]
@@ -87,14 +87,14 @@ fn a_rule_ends_on_time_after_the_clock_goes_back() {
 
     staged.set_now(at("2026-10-16T22:41:00+02:00"));
 
+    assert_eq!(done(staged.report(Fact::TimerFired)), vec![switched(true)]);
     assert_eq!(
-        staged.report(Fact::TimerFired).effects,
-        vec![
-            switched(true),
-            Effect::ScheduleWakeup {
-                at: at("2026-10-17T07:00:00+02:00").into()
-            }
-        ]
+        staged
+            .report(landing(&staged, true, custom_hours()))
+            .effects,
+        vec![Effect::ScheduleWakeup {
+            at: at("2026-10-17T07:00:00+02:00").into()
+        }]
     );
     assert_eq!(resettable(&staged), Vec::new());
 }

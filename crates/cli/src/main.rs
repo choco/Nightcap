@@ -429,7 +429,7 @@ mod tests {
     /// `bundle_id` in front.
     #[cfg(debug_assertions)]
     fn at_night_in(bundle_id: &str) -> nightcap_core::Scenario {
-        use nightcap_core::{Fact, Scenario, SwitchedBy};
+        use nightcap_core::{Fact, Scenario};
         use protocol::{Schedule, TimeOfDay};
 
         Scenario::at("2026-10-16T23:00:00+02:00".parse().unwrap())
@@ -444,7 +444,6 @@ mod tests {
                 },
                 sun_schedule_set_aside: false,
                 written_at: None,
-                switched_by: SwitchedBy::Schedule,
             })
             .then(Fact::AppActivated {
                 bundle_id: Some(bundle_id.to_owned()),

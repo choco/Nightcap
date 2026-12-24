@@ -19,9 +19,7 @@ mod storage;
 mod tint;
 
 pub use ffi::{is_bundle_id, normalize_domain};
-pub use server::messages::{
-    AppCommand, Cause, Effect, Fact, Listener, Outcome, Replied, Reply, SwitchedBy,
-};
+pub use server::messages::{AppCommand, Cause, Effect, Fact, Listener, Outcome, Replied, Reply};
 pub use server::snapshot::Snapshot;
 pub use tint::TintPoint;
 
@@ -169,7 +167,7 @@ impl Core {
         socket: Option<Socket>,
         listener: Arc<dyn Listener>,
     ) -> Result<Self, CoreError> {
-        let published = Arc::new(Published::new(Snapshot::of(&inner, clock.now())));
+        let published = Arc::new(Published::new(Snapshot::of(&inner, clock.now().at)));
         let path = socket.as_ref().map(|socket| socket.path.clone());
         let mailbox = server::spawn(inner, clock, path, published.clone(), listener)?;
         if let Some(socket) = socket {

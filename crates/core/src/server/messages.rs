@@ -51,8 +51,6 @@ pub enum Fact {
         /// Center, as CoreBrightness marks it: None once the schedule has switched it since, or
         /// the schedule's mode changed (ADR-0004).
         written_at: Option<SystemTime>,
-        /// Whose write, if any, this status is the first to show (ADR-0004).
-        switched_by: SwitchedBy,
     },
     /// CoreBrightness can't say how Night Shift stands. The next `StatusChanged` says it's back,
     /// and until one does the core asks for wakeups to have the status read again.
@@ -81,19 +79,6 @@ pub enum Fact {
     SessionChanged {
         active: bool,
     },
-}
-
-/// Whose write a status report is the first to show (ADR-0004). CoreBrightness marks every
-/// write, Nightcap's and Control Center's alike, and none of the schedule's switches; the shell
-/// knows which writes it made itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SwitchedBy {
-    /// No new write: the schedule's own switch, or a report that shows nothing new.
-    Schedule,
-    /// Nightcap's own write, landing.
-    Nightcap,
-    /// A write by another app, such as Control Center.
-    Outside,
 }
 
 /// A command only the app sends, which never goes on the wire: the CLI begins no trial
@@ -140,7 +125,8 @@ pub enum Effect {
         value: u8,
         commit: bool,
     },
-    /// Replaces any earlier wakeup; the shell answers with `TimerFired`.
+    /// Replaces any earlier wakeup; as it comes due, the shell reports the sun times and Night
+    /// Shift's status again, then `TimerFired`.
     ScheduleWakeup {
         at: SystemTime,
     },

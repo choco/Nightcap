@@ -41,8 +41,7 @@ enum SnapshotRenderer {
                 steps: [
                     .fact(
                         .statusChanged(
-                            enabled: true, schedule: .sunsetToSunrise, sunScheduleSetAside: false, writtenAt: nil,
-                            switchedBy: .schedule)),
+                            enabled: true, schedule: .sunsetToSunrise, sunScheduleSetAside: false, writtenAt: nil)),
                     .fact(.permissionsChanged(browsers: .only([]), notifications: .granted)),
                     .fact(.permissionsChanged(browsers: .only([]), notifications: .denied)),
                     .fact(.loginItemChanged(item: .enabled)),
@@ -87,8 +86,7 @@ enum SnapshotRenderer {
                     steps: [
                         .fact(
                             .statusChanged(
-                                enabled: false, schedule: schedule, sunScheduleSetAside: false, writtenAt: nil,
-                                switchedBy: .schedule)),
+                                enabled: false, schedule: schedule, sunScheduleSetAside: false, writtenAt: nil)),
                         .fact(.strengthChanged(value: 60)),
                         .fact(.loginItemChanged(item: .notRegistered)),
                     ]))

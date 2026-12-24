@@ -26,6 +26,8 @@ impl Inner {
         let mut found = vec![CheckDetail::NightShift(
             if self.facts.night_shift == NightShift::Unavailable {
                 NightShiftDetail::Unavailable
+            } else if self.facts.writes.not_responding() {
+                NightShiftDetail::NotResponding
             } else if self.setup.schedule_set_aside && !self.setup.schedule_off_accepted {
                 NightShiftDetail::SetAside
             } else if sun_times_overdue {
@@ -120,7 +122,11 @@ fn state(detail: &CheckDetail) -> CheckState {
         | CheckDetail::OpenAtLogin(
             OpenAtLoginDetail::AwaitingApproval | OpenAtLoginDetail::Removed,
         ) => CheckState::Drifted,
-        CheckDetail::NightShift(NightShiftDetail::Unavailable | NightShiftDetail::NoSunTimes)
+        CheckDetail::NightShift(
+            NightShiftDetail::Unavailable
+            | NightShiftDetail::NotResponding
+            | NightShiftDetail::NoSunTimes,
+        )
         | CheckDetail::ConfigFile(ConfigFileDetail::Error(_))
         | CheckDetail::AdHocRules(AdHocRulesDetail::Off(_)) => CheckState::Broken,
     }

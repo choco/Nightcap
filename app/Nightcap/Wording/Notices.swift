@@ -42,6 +42,14 @@ extension Wording {
     /// Under an update's title: a click opens its changes.
     var whatsNew: String { text("Click to see what’s new.") }
 
+    /// macOS shows none of Nightcap's writes of Night Shift.
+    var notResponding: (title: String, body: String) {
+        (
+            text("Nightcap can’t switch Night Shift"),
+            text("macOS isn’t responding.") + " " + text("Nightcap will keep trying.")
+        )
+    }
+
     /// macOS set sunset to sunrise aside, until Location Services is on.
     var scheduleSetAside: (title: String, body: String) {
         (

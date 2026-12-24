@@ -110,6 +110,10 @@ pub(crate) fn check(detail: &CheckDetail) -> String {
         CheckDetail::NightShift(NightShiftDetail::Unavailable) => {
             "Night Shift isn’t available.".to_owned()
         }
+        CheckDetail::NightShift(NightShiftDetail::NotResponding) => {
+            "macOS isn’t responding, so Nightcap can’t switch Night Shift. It’ll keep trying."
+                .to_owned()
+        }
         CheckDetail::NightShift(NightShiftDetail::SetAside) => {
             "Sunset to sunrise needs Location Services, so macOS turned the schedule off until it’s back on."
                 .to_owned()
@@ -910,6 +914,10 @@ mod tests {
                 "Night Shift isn’t available.",
             ),
             (
+                CheckDetail::NightShift(NightShiftDetail::NotResponding),
+                "macOS isn’t responding, so Nightcap can’t switch Night Shift. It’ll keep trying.",
+            ),
+            (
                 CheckDetail::NightShift(NightShiftDetail::SetAside),
                 "Sunset to sunrise needs Location Services, so macOS turned the schedule off until it’s back on.",
             ),
@@ -1188,7 +1196,7 @@ mod tests {
     #[cfg(debug_assertions)]
     mod status {
         use jiff::SignedDuration;
-        use nightcap_core::{AppCommand, Fact, Scenario, SwitchedBy};
+        use nightcap_core::{AppCommand, Fact, Scenario};
         use nightcap_protocol::{Command, TimeOfDay};
 
         use super::*;
@@ -1215,7 +1223,6 @@ mod tests {
                     },
                     sun_schedule_set_aside: false,
                     written_at: None,
-                    switched_by: SwitchedBy::Schedule,
                 })
                 .then(Fact::StrengthChanged { value: 60 })
                 .then(Fact::PermissionsChanged {
@@ -1359,23 +1366,23 @@ mod tests {
 
         #[test]
         fn status_says_a_rule_with_no_end_lasts_until_you_turn_it_back() {
-            let status = |enabled, switched_by| Fact::StatusChanged {
+            let status = |enabled, written_at: Option<Timestamp>| Fact::StatusChanged {
                 enabled,
                 schedule: Schedule::Off,
                 sun_schedule_set_aside: false,
-                written_at: None,
-                switched_by,
+                written_at: written_at.map(Into::into),
             };
             // At noon with no schedule, an outside change turns Night Shift on over Figma's config
             // rule, which Nightcap adopts at Figma and everywhere with no turn to wait for.
-            let scenario = Scenario::at("2026-10-16T12:00:00+02:00".parse().unwrap())
+            let noon = "2026-10-16T12:00:00+02:00".parse().unwrap();
+            let scenario = Scenario::at(noon)
                 .config("[rules.off]\napp = [\"com.figma.Desktop\"]\n")
-                .then(status(false, SwitchedBy::Schedule))
+                .then(status(false, None))
                 .then(Fact::AppActivated {
                     bundle_id: Some("com.figma.Desktop".to_owned()),
                     browser_pid: None,
                 })
-                .then(status(true, SwitchedBy::Outside));
+                .then(status(true, Some(noon)));
 
             assert_eq!(
                 shown(scenario)[6..8],
@@ -1388,17 +1395,17 @@ mod tests {
 
         #[test]
         fn status_says_a_rule_whose_turn_isnt_known_yet_lasts_until_the_schedule_turns_it_back() {
-            let status = |enabled, switched_by| Fact::StatusChanged {
+            let status = |enabled, written_at: Option<Timestamp>| Fact::StatusChanged {
                 enabled,
                 schedule: Schedule::SunsetToSunrise,
                 sun_schedule_set_aside: false,
-                written_at: None,
-                switched_by,
+                written_at: written_at.map(Into::into),
             };
             // Before macOS has the sun times.
-            let scenario = Scenario::at("2026-10-16T12:00:00+02:00".parse().unwrap())
-                .then(status(false, SwitchedBy::Schedule))
-                .then(status(true, SwitchedBy::Outside));
+            let noon = "2026-10-16T12:00:00+02:00".parse().unwrap();
+            let scenario = Scenario::at(noon)
+                .then(status(false, None))
+                .then(status(true, Some(noon)));
 
             assert_eq!(
                 shown(scenario)[1],

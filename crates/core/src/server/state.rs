@@ -8,6 +8,7 @@ use nightcap_protocol::{Decision, Install, NightShift, OnOff};
 use crate::rules::{Context, Rules, World};
 use crate::schedule::Timeline;
 use crate::server::watch::Watching;
+use crate::server::writes::Writes;
 use crate::setup::SetupState;
 use crate::storage::ad_hoc_rules;
 use crate::storage::config::NightShiftConfig;
@@ -41,10 +42,7 @@ pub(crate) struct Inner {
 /// core believes about Night Shift and the session from the shell's reports.
 pub(crate) struct Facts {
     pub(crate) night_shift: NightShift,
-    /// The write CoreBrightness last marked, while it stands (ADR-0004).
-    pub(crate) written_at: Option<Timestamp>,
-    /// What Nightcap last asked the shell to write, until a status report.
-    pub(crate) on_its_way: Option<OnOff>,
+    pub(crate) writes: Writes,
     /// Where Night Shift was left as it went unread, by the last run (ADR-0008) or as
     /// CoreBrightness stopped answering (ADR-0004), which the next status report shows: not an
     /// outside change.
@@ -120,11 +118,11 @@ impl Inner {
     }
 
     /// Where Night Shift is left if Nightcap stops now, and the schedule transition that ends
-    /// that: as last asked of the shell, since the state is saved before the shell writes, else
-    /// as last reported. What's wanted but not written is no part of it, or the next run would
-    /// take Nightcap's own force for an outside change (ADR-0008). It stands as saved while
-    /// nothing is reported or written: before the first status report, while CoreBrightness can't
-    /// say, and until the first report after another user was in front.
+    /// that: as last asked of the shell while no report shows it yet, since the state is saved
+    /// before the shell writes, else as last reported. What's wanted but not written is no part
+    /// of it, or the next run would take Nightcap's own force for an outside change (ADR-0008).
+    /// It stands as saved while nothing is reported or written: before the first status report,
+    /// while CoreBrightness can't say, and until the first report after another user was in front.
     pub(crate) fn left(&self) -> Option<Left> {
         let facts = &self.facts;
         if facts.night_shift == NightShift::Unavailable || facts.session != Session::Active {
@@ -132,7 +130,7 @@ impl Inner {
         }
         let observed = OnOff::from(facts.night_shift == NightShift::On);
         Some(Left {
-            state: facts.on_its_way.unwrap_or(observed),
+            state: facts.writes.on_its_way().unwrap_or(observed),
             until: facts.timeline.next_transition(facts.applied_until),
         })
     }
