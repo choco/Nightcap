@@ -44,6 +44,7 @@ So:
 
 - **Animate with `transform` and `opacity` keyframes,** and leave animation events unlistened.
 - **Give a loop as few keyframes as its motion takes,** as `motion.module.css` does, or whatever follows the pointer stutters.
+- **Give what follows the pointer its way ahead as an animation,** as the lens does: Safari runs a page's frames at 60 a second and animations at the screen's rate.
 - **Pause a loop while it's out of view,** as the doodles do (`data-away`), and run a demo only while it's on screen (`watchInView`).
 - **After the first paint, move things only by transform.** A box that changes its size or place is a layout shift, which Lighthouse scores.
 - **Check a change's idle CPU in Safari, how smoothly the lens follows the pointer there, and its CLS in Lighthouse.** Safari is where the cost shows.

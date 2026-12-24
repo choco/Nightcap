@@ -6,6 +6,15 @@ const SWAY = [
 	{ axis: "Y", share: "height", duration: 7850 },
 ] as const;
 
+/** How much of its way to the pointer the circle still has to go after `ms`: it covers a tenth of
+ *  what's left each sixtieth of a second. */
+const left = (ms: number) => 0.9 ** ((ms / 1000) * 60);
+
+// How far ahead of each frame the circle's way to the pointer is given to the browser, in ms, and
+// in how many straight stretches.
+const AHEAD = 100;
+const STRETCHES = 8;
+
 function part(lens: HTMLElement, selector: string): HTMLElement {
 	const element = lens.querySelector<HTMLElement>(selector);
 	if (!element) throw new Error(`the lens has no ${selector}`);
@@ -17,8 +26,9 @@ function part(lens: HTMLElement, selector: string): HTMLElement {
  *  The circle follows the pointer, staying under it through scrolling. After 2.5 s still, it
  *  wanders over the lens area (`data-lens-area`) of the section (`data-lens-section`) most in
  *  view, or, on phones, which have no pointer to steer it, over the page's first lens area, the
- *  hero's scene. Following, the lens eases the circle towards the pointer each frame until it
- *  arrives. Wandering, it glides there and sways, 32% of the area either side, as animations the
+ *  hero's scene. Following, the circle eases towards the pointer: Safari runs the page's frames at
+ *  60 a second, so each gives the browser the way ahead as an animation, which it draws at the
+ *  screen's own rate and through a late frame. Wandering, it glides there and sways, 32% of the area either side, as animations the
  *  browser runs by itself, so a page at rest does no work for it. While the page's Night Shift is
  *  off, and on phones while the scene is out of view, there's nothing to see, and the lens
  *  rests. */
@@ -73,6 +83,13 @@ export class Lens extends HTMLElement {
 		let nightShift = root.on;
 		let sceneSeen = true;
 		let sways: Animation[] = [];
+		const follows = circles.map((circle) => {
+			const way = new KeyframeEffect(circle, null, {
+				duration: AHEAD,
+				fill: "both",
+			});
+			return { way, animation: new Animation(way) };
+		});
 		const seen = () => {
 			const showing = nightShift && (!phone.matches || sceneSeen);
 			for (const sway of sways) {
@@ -83,6 +100,7 @@ export class Lens extends HTMLElement {
 		const still = () => {
 			for (const sway of sways) sway.cancel();
 			sways = [];
+			for (const { animation } of follows) animation.cancel();
 		};
 		const sway = (size: { width: number; height: number }) => {
 			still();
@@ -116,32 +134,40 @@ export class Lens extends HTMLElement {
 			seen();
 		};
 
-		// The pointer while it moves, and for 2.5 s after; and where the circle is while it follows.
+		// The pointer while it moves, and for 2.5 s after; and where the circle is while it follows,
+		// and is on its way to.
 		let pointer: { x: number; y: number } | null = null;
 		let at = { x: 0, y: 0 };
+		let target = at;
 		let resting: ReturnType<typeof setTimeout> | undefined;
 		let frame = 0;
 		let last = 0;
 		const step = (now: number) => {
 			frame = 0;
 			if (!pointer) return;
-			const box = root.getBoundingClientRect();
-			const target = { x: pointer.x - box.left, y: pointer.y - box.top };
-			// A tenth of the way each sixtieth of a second, at any frame rate.
-			const ease = reducedMotion.matches
-				? 1
-				: 1 - 0.9 ** (((now - last) / 1000) * 60);
+			const towards = (share: number) => ({
+				x: target.x + (at.x - target.x) * share,
+				y: target.y + (at.y - target.y) * share,
+			});
+			at = towards(left(now - last));
 			last = now;
-			at = {
-				x: at.x + (target.x - at.x) * ease,
-				y: at.y + (target.y - at.y) * ease,
-			};
-			set({ "--lx": at.x, "--ly": at.y });
+			const box = root.getBoundingClientRect();
+			target = { x: pointer.x - box.left, y: pointer.y - box.top };
+			if (reducedMotion.matches) at = target;
+			const ahead = Array.from({ length: STRETCHES + 1 }, (_, i) => {
+				const { x, y } = towards(left((AHEAD * i) / STRETCHES));
+				return { transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` };
+			});
+			for (const { way, animation } of follows) {
+				way.setKeyframes(ahead);
+				animation.startTime = document.timeline.currentTime;
+			}
 			if (Math.hypot(target.x - at.x, target.y - at.y) > 0.5)
 				frame = requestAnimationFrame(step);
 		};
 		const chase = () => {
 			if (frame) return;
+			target = at;
 			last = performance.now();
 			frame = requestAnimationFrame(step);
 		};
