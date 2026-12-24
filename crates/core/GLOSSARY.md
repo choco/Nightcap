@@ -51,7 +51,7 @@ A place that applies now: the site in front, the front app and everywhere, most 
 The most specific place in front that says something: the site, then the app, then everywhere, which always does once the schedule is known. What it says is what Night Shift does.
 
 **Length**:
-How long a rule lasts: indefinitely, until the schedule next turns it back, or until a time, picked or a length from now.
+How long a rule lasts: indefinitely, until the schedule next turns it back, or until a time, picked or a length from now. The schedule's turn is the first since the rule was set, wherever the schedule has it now, so it moves with the time zone and the sun times.
 _Avoid_: duration
 
 **Temporary rule**:
@@ -77,7 +77,7 @@ Night Shift switched outside Nightcap, in Control Center or System Settings.
 _Avoid_: external change
 
 **Adoption**:
-Taking an outside change as flipping what the user sees: it takes off what the deciding place says, and sets the other state as its temporary rule, over an indefinite rule or the schedule, until the schedule next turns it back.
+Taking an outside change as flipping what the user sees: it takes off what the deciding place says, and sets the other state as its temporary rule, over an indefinite rule or the schedule, or everywhere while nothing says anything yet, until the schedule next turns it back.
 
 **Trial**:
 A stretch the app begins and ends, during which every change lives in memory only: Nightcap keeps what it found, which `state.json` and `rules.toml` go on holding, and its end puts that back, short of what would have ended meanwhile. The CLI begins none (ADR-0016).

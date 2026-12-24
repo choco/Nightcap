@@ -77,7 +77,7 @@ pub(crate) fn react(inner: &mut Inner, input: Input, now: Timestamp) -> (Outcome
         Input::Terminating => {
             // Nightcap can't tell a restart from being removed, so it never leaves a force
             // behind (ADR-0008), nor Night Shift on for a trial's stand-in (ADR-0016).
-            inner.rules.release(now);
+            inner.rules.release(&inner.facts.timeline, now);
             (Cause::Quit, Vec::new(), None, None)
         }
     };
@@ -157,11 +157,13 @@ impl Inner {
                     }
                 };
                 self.facts.timeline.sun_times = sun_times;
+                self.rules.expire(&self.facts.timeline, now);
             }
             Fact::TimeZoneChanged { iana_id } => match TimeZone::get(&iana_id) {
                 Ok(zone) => {
                     tracing::info!("time zone changed to {iana_id}");
                     self.facts.timeline.zone = zone;
+                    self.rules.expire(&self.facts.timeline, now);
                 }
                 Err(error) => {
                     tracing::error!("keeping the old time zone: {iana_id} is unknown: {error}");
@@ -177,7 +179,7 @@ impl Inner {
     fn app_command(&mut self, command: AppCommand, now: Timestamp) -> Done {
         match command {
             AppCommand::BeginTrial { stands_in } => self.rules.begin_trial(stands_in),
-            AppCommand::EndTrial => self.rules.end_trial(now),
+            AppCommand::EndTrial => self.rules.end_trial(&self.facts.timeline, now),
         }
         Done::Decision(self.decision(now))
     }

@@ -4,13 +4,13 @@
 mod common;
 
 use nightcap_core::{Effect, Scenario, Staged};
-use nightcap_protocol::{Command, Lasting, Length, OnOff, Place};
+use nightcap_protocol::{Command, Lasting, Length, OnOff, Place, Schedule};
 
 use common::{
     accessibility_granted, activate, activate_browser, activate_event, add_rule, adopted, at,
     books, custom_hours, echo, figma_app, forced, in_books_at_noon, late, launch, mail, minutes,
-    on_by_the_schedule, reported, resettable, rules, send, set, switched, until, until_turn, watch,
-    written, yours,
+    on_by_the_schedule, report_zurich_sun, reported, resettable, rules, send, set, switched, until,
+    until_turn, watch, written, yours,
 };
 
 /// Snoozes the Figma rule until 07:00, then turns Night Shift off everywhere for an hour.
@@ -61,6 +61,82 @@ fn rules_that_ended_while_nightcap_was_stopped_are_dropped_on_start() {
     let staged = staged.restart_at(at("2026-10-17T08:00:00+02:00"));
 
     assert_eq!(resettable(&staged), Vec::new());
+}
+
+#[test]
+fn a_rule_that_ended_while_stopped_changes_nothing_before_the_sun_times_are_known() {
+    let staged = Scenario::at(at("2026-10-16T21:00:00+02:00"))
+        .stage()
+        .unwrap();
+    report_zurich_sun(&staged);
+    staged.report(reported(false, Schedule::SunsetToSunrise));
+    send(
+        &staged,
+        set(Place::Everywhere, OnOff::On, Lasting::UntilScheduleTurns),
+    );
+
+    let staged = staged.restart_at(at("2026-10-17T12:00:00+02:00"));
+    let effects = staged
+        .report(reported(false, Schedule::SunsetToSunrise))
+        .effects;
+
+    assert!(!effects.contains(&switched(true)), "{effects:?}");
+    assert_eq!(resettable(&staged), Vec::new());
+}
+
+#[test]
+fn turning_the_schedule_off_while_nightcap_was_stopped_ends_the_rules_waiting_on_its_turn() {
+    let staged = on_by_the_schedule().stage().unwrap();
+    send(
+        &staged,
+        set(Place::Everywhere, OnOff::Off, Lasting::UntilScheduleTurns),
+    );
+
+    let staged = staged.restart();
+    staged.report(reported(false, Schedule::Off));
+
+    assert_eq!(resettable(&staged), Vec::new());
+}
+
+/// Night Shift as `state.json` holds it with rules until the schedule turns that don't say since
+/// when they wait: one with the end it had, and one without, as adopted before the sun times
+/// were known.
+const RULES_WITHOUT_SINCE: &str = r#"{
+    "version": 2,
+    "rules": [
+        {"place": {"app": "com.figma.Desktop"}, "says": "on", "length": {"until_schedule_turns": {"until": "2026-10-17T07:00:00+02:00"}}, "set_by": "you"},
+        {"place": {"app": "com.apple.mail"}, "says": "off", "length": {"until_schedule_turns": {"until": null}}, "set_by": "outside_change"},
+        {"place": "everywhere", "says": "off", "length": "indefinite", "set_by": "you"}
+    ]
+}"#;
+
+#[test]
+fn rules_that_dont_say_since_when_they_wait_end_at_the_schedules_next_turn() {
+    let staged = Scenario {
+        state: Some(RULES_WITHOUT_SINCE.to_owned()),
+        ..late()
+    }
+    .stage()
+    .unwrap();
+
+    staged.report(reported(true, custom_hours()));
+
+    assert_eq!(
+        resettable(&staged),
+        vec![
+            yours(
+                figma_app(),
+                OnOff::On,
+                until_turn("2026-10-17T07:00:00+02:00")
+            ),
+            adopted(
+                Place::from(mail()),
+                OnOff::Off,
+                Some("2026-10-17T22:00:00+02:00")
+            ),
+            yours(Place::Everywhere, OnOff::Off, Length::Indefinite),
+        ]
+    );
 }
 
 #[test]

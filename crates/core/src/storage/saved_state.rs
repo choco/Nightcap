@@ -5,9 +5,10 @@ use std::io;
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use nightcap_protocol::{OnOff, Place, Rule};
+use nightcap_protocol::{OnOff, Place};
 use serde::{Deserialize, Serialize};
 
+use crate::rules::KeptRule;
 use crate::storage::config::NightShiftConfig;
 use crate::storage::file::{self, Files, Owned};
 
@@ -21,7 +22,7 @@ pub(crate) struct Persisted {
     /// indefinite rules are the config's and `rules.toml`'s (ADR-0018). Where it holds more of
     /// a kind at a place, the first of each stays, and a rule of a kind Nightcap never keeps
     /// here is dropped.
-    pub(crate) rules: Vec<Rule>,
+    pub(crate) rules: Vec<KeptRule>,
     /// The place an outside change set a temporary rule at together with everywhere's, so
     /// taking off either takes off both.
     pub(crate) linked: Option<Place>,
@@ -48,14 +49,19 @@ pub(crate) struct Persisted {
 }
 
 impl Persisted {
-    /// Drops what ended while Nightcap wasn't running.
+    /// Drops what ended while Nightcap wasn't running, by the ends the file has, and has a rule
+    /// that doesn't say since when it waits on the schedule wait from `now`. An end that has
+    /// passed ends its rule even before the schedule and the sun times are known.
     pub(crate) fn expire(&mut self, now: Timestamp) {
         if self.until.is_some_and(|until| until <= now) {
             self.night_shift = None;
             self.until = None;
         }
-        self.rules
-            .retain(|rule| rule.length.end().is_none_or(|end| end > now));
+        self.rules = std::mem::take(&mut self.rules)
+            .into_iter()
+            .filter(|kept| kept.rule.length.end().is_none_or(|end| end > now))
+            .map(|kept| kept.waiting_from(now))
+            .collect();
     }
 }
 
@@ -118,7 +124,7 @@ impl Store {
 mod tests {
     use std::path::Path;
 
-    use nightcap_protocol::{Length, Schedule, SetBy, TimeOfDay};
+    use nightcap_protocol::{Length, Rule, Schedule, SetBy, TimeOfDay};
 
     use super::*;
     use crate::storage::file::{Memory, Paths};
@@ -138,13 +144,14 @@ mod tests {
         Place::App("com.figma.Desktop".parse().unwrap())
     }
 
-    fn rule(place: Place, says: OnOff, length: Length, set_by: SetBy) -> Rule {
-        Rule {
+    fn rule(place: Place, says: OnOff, length: Length, set_by: SetBy) -> KeptRule {
+        let rule = Rule {
             place,
             says,
             length,
             set_by,
-        }
+        };
+        KeptRule::new(rule, at("2026-10-16T23:00:00+02:00"))
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! and the commands that change them (ADR-0018, ADR-0006), with what a trial found, which its end
 //! puts back (ADR-0016), and the release on the way out (ADR-0008).
 
+mod kept;
 mod resolution;
 mod set;
 
@@ -11,6 +12,7 @@ use nightcap_protocol::{
     RuleIdentity, SetBy, TrialState,
 };
 
+pub(crate) use kept::KeptRule;
 use resolution::Resolution;
 use set::RuleSet;
 
@@ -72,7 +74,7 @@ impl Rules {
     /// `set_config`. Of the rules `state.json` holds at a place, the first of each kind stays,
     /// and a rule of a kind Nightcap never keeps there is dropped.
     pub(crate) fn new(
-        kept: Vec<Rule>,
+        kept: Vec<KeptRule>,
         linked: Option<Place>,
         ad_hoc: Vec<(RuleIdentity, OnOff)>,
     ) -> Self {
@@ -86,7 +88,7 @@ impl Rules {
 
     /// The rules `state.json` keeps, every place's temporary rule then everywhere's indefinite
     /// one, with Adoption's link: mid-trial, those the trial found.
-    pub(crate) fn kept(&self) -> (Vec<Rule>, Option<Place>) {
+    pub(crate) fn kept(&self) -> (Vec<KeptRule>, Option<Place>) {
         self.found().kept()
     }
 
@@ -151,7 +153,7 @@ impl Rules {
             },
             Lasting::Indefinite => Length::Indefinite,
         };
-        self.live.set(place, state, length)
+        self.live.set(place, state, length, world.applied_until)
     }
 
     /// Takes off a place's temporary rule, which puts back its indefinite rule, and for
@@ -164,9 +166,15 @@ impl Rules {
     /// Takes an outside change as flipping what the user sees (ADR-0018): takes off what the
     /// deciding place says, and sets `state` until the schedule next turns it back over an
     /// indefinite rule or the schedule, everywhere too, linked, where an app or a site decides
-    /// and everywhere says otherwise. Gives what it set, unless taking off what said otherwise
-    /// was enough, as the effect that tells it.
-    pub(crate) fn adopt(&mut self, state: OnOff, world: &World<'_>) -> Option<Effect> {
+    /// and everywhere says otherwise. Where nothing says anything yet, everywhere takes it.
+    /// `written_at` is when the change was made, if macOS marked it. Gives what it set, unless
+    /// taking off what said otherwise was enough, as the effect that tells it.
+    pub(crate) fn adopt(
+        &mut self,
+        state: OnOff,
+        written_at: Option<Timestamp>,
+        world: &World<'_>,
+    ) -> Option<Effect> {
         let mut decision = self.decide(world);
         while decision.state != Some(state) && self.live.peel(&decision.place, Some(state)) {
             decision = self.decide(world);
@@ -175,12 +183,18 @@ impl Rules {
             return None;
         }
         let until = world.timeline.next_turn(world.applied_until, state);
+        // A turn that can't be placed yet may turn out to have come since the write, which macOS
+        // then performs over it (ADR-0004).
+        let since = match (until, written_at) {
+            (None, Some(written)) => written.min(world.applied_until),
+            _ => world.applied_until,
+        };
         let place = decision.place;
-        self.live.adopt(&place, state, until);
+        self.live.adopt(&place, state, until, since);
         if place != Place::Everywhere {
             while self.live.peel(&Place::Everywhere, Some(state)) {}
             if self.everywhere_says(world) != Some(state) {
-                self.live.link_adoption(&place, state, until);
+                self.live.link_adoption(&place, state, until, since);
             }
         }
         let snoozed = decision.reasons.iter().find_map(|reason| match reason {
@@ -219,15 +233,14 @@ impl Rules {
         self.live.remove_rule(identity)
     }
 
-    /// Takes off every rule that ended by `at`, and those a trial's end would put back
-    /// likewise.
-    pub(crate) fn expire(&mut self, at: Timestamp) {
-        let ended = |rule: &Rule| rule.length.end().is_some_and(|end| end <= at);
-        for rule in self.live.temporary().iter().filter(|rule| ended(rule)) {
-            tracing::info!("a rule ended: {}", loggable(&rule.place));
+    /// Has every rule until the schedule turns end where `timeline` now has its turn, then takes
+    /// off every rule that ended by `at`, and those a trial's end would put back likewise.
+    pub(crate) fn expire(&mut self, timeline: &Timeline, at: Timestamp) {
+        for place in self.live.expire(timeline, at) {
+            tracing::info!("a rule ended: {}", loggable(&place));
         }
-        for rules in self.kept_mut() {
-            rules.expire(at);
+        if let Some(trial) = &mut self.trial {
+            trial.found.expire(timeline, at);
         }
     }
 
@@ -258,18 +271,18 @@ impl Rules {
     }
 
     /// Ends a trial: puts back the rules as it found them, short of what ran out by `now`.
-    pub(crate) fn end_trial(&mut self, now: Timestamp) {
+    pub(crate) fn end_trial(&mut self, timeline: &Timeline, now: Timestamp) {
         if let Some(trial) = self.trial.take() {
             tracing::info!("trial ended");
             self.live = trial.found;
-            self.expire(now);
+            self.expire(timeline, now);
         }
     }
 
     /// On the way out, ends a trial, then leaves only everywhere's rules to decide, short of one
     /// until a time (ADR-0008). What's kept stays, for the next run.
-    pub(crate) fn release(&mut self, now: Timestamp) {
-        self.end_trial(now);
+    pub(crate) fn release(&mut self, timeline: &Timeline, now: Timestamp) {
+        self.end_trial(timeline, now);
         self.released = true;
     }
 
@@ -318,10 +331,7 @@ impl Rules {
 
     /// When each rule with an end ends.
     pub(crate) fn ends(&self) -> impl Iterator<Item = Timestamp> {
-        self.live
-            .temporary()
-            .iter()
-            .filter_map(|rule| rule.length.end())
+        self.live.temporary().filter_map(|rule| rule.length.end())
     }
 
     /// Whether the forces are released, on the way out, where only everywhere's rules still
@@ -453,8 +463,15 @@ mod tests {
         Reason::Rule(indefinite(identity(text), says, SetBy::Config))
     }
 
+    /// Rules as `state.json` keeps them, waiting since `since` where they wait on the schedule.
+    fn waiting(rules: Vec<Rule>, since: &str) -> Vec<KeptRule> {
+        (rules.into_iter())
+            .map(|rule| KeptRule::new(rule, at(since)))
+            .collect()
+    }
+
     fn places(config: Vec<(RuleIdentity, OnOff)>, temporary: Vec<Rule>) -> Rules {
-        let mut places = Rules::new(temporary, None, Vec::new());
+        let mut places = Rules::new(waiting(temporary, NIGHT), None, Vec::new());
         places.set_config(config);
         places
     }
@@ -492,6 +509,7 @@ mod tests {
     /// What `state.json` and `rules.toml` keep.
     fn kept(places: &Rules) -> (Vec<Rule>, Option<Place>, Vec<(RuleIdentity, OnOff)>) {
         let (rules, linked) = places.kept();
+        let rules = rules.into_iter().map(|kept| kept.rule).collect();
         (rules, linked, places.ad_hoc())
     }
 
@@ -651,7 +669,7 @@ mod tests {
                 vec![config("app:com.figma.Desktop", OnOff::Off)],
                 Vec::new(),
             );
-            places.adopt(OnOff::On, &world);
+            places.adopt(OnOff::On, None, &world);
             places
         };
 
@@ -668,11 +686,11 @@ mod tests {
             )
         );
         let mut flipped_back = snoozed();
-        flipped_back.adopt(OnOff::Off, &world);
+        flipped_back.adopt(OnOff::Off, None, &world);
         let mut switched = snoozed();
         switched.switch(OnOff::Off, &world);
         let mut ended = snoozed();
-        ended.expire(at(MORNING));
+        ended.expire(&lent.timeline, at(MORNING));
         let mut edited = snoozed();
         edited.schedule_edited();
         let mut reset = snoozed();
@@ -729,7 +747,7 @@ mod tests {
             .set(&Place::Everywhere, OnOff::Off, minutes(30), &world)
             .unwrap();
         places.switch(OnOff::Off, &world);
-        places.adopt(OnOff::On, &world);
+        places.adopt(OnOff::On, None, &world);
         places
             .set(&Place::Everywhere, OnOff::Off, Lasting::Indefinite, &world)
             .unwrap();
@@ -840,7 +858,11 @@ mod tests {
                 until_turn(MORNING),
             ),
         ];
-        let mut places = Rules::new(found.clone(), None, vec![(mail.clone(), OnOff::Off)]);
+        let mut places = Rules::new(
+            waiting(found.clone(), NIGHT),
+            None,
+            vec![(mail.clone(), OnOff::Off)],
+        );
         places.set_config(vec![config("app:com.figma.Desktop", OnOff::Off)]);
         places.begin_trial(false);
 
@@ -853,9 +875,9 @@ mod tests {
         places
             .add_rule(&identity("domain:choco.me"), OnOff::Off)
             .unwrap();
-        places.adopt(OnOff::Off, &world);
+        places.adopt(OnOff::Off, None, &world);
         assert_eq!(kept(&places), (found, None, vec![(mail, OnOff::Off)]));
-        places.expire(at(HALF_PAST));
+        places.expire(&lent.timeline, at(HALF_PAST));
         places.schedule_edited();
         places.set_config(vec![
             config("app:com.figma.Desktop", OnOff::Off),
@@ -864,7 +886,7 @@ mod tests {
 
         assert_eq!(kept(&places), (vec![late], None, Vec::new()));
         assert_sound(&places);
-        places.end_trial(at("2026-10-17T01:00:00+02:00"));
+        places.end_trial(&lent.timeline, at("2026-10-17T01:00:00+02:00"));
         assert_eq!(kept(&places), (Vec::new(), None, Vec::new()));
         assert_eq!(places.rules().rules.len(), 2);
     }

@@ -13,9 +13,9 @@ use nightcap_core::{Cause, Effect, Fact, Outcome, Scenario, Staged};
 use nightcap_protocol::{Command, Lasting, Length, OnOff, Place, Schedule, TimeOfDay};
 
 use common::{
-    FIGMA_OFF, activate, adopted, at, custom_hours, echo, figma, figma_app, forced, late, minutes,
-    noon, off_by_the_schedule, on_by_the_schedule, report, reported, resettable, send, set,
-    switched, until, until_turn, written, yours,
+    FIGMA_OFF, activate, adopted, at, custom_hours, echo, echo_on, figma, figma_app, forced, late,
+    minutes, noon, off_by_the_schedule, on_by_the_schedule, report, report_zurich_sun, reported,
+    resettable, send, set, switched, until, until_turn, written, yours, zurich_sun,
 };
 
 #[test]
@@ -238,6 +238,124 @@ fn with_no_schedule_an_outside_change_lasts_until_turned_back() {
         resettable(&staged),
         vec![adopted(Place::Everywhere, OnOff::On, None)]
     );
+}
+
+#[test]
+fn choosing_a_schedule_ends_a_rule_an_outside_change_set_with_none() {
+    let staged = noon().stage().unwrap();
+    staged.report(reported(false, Schedule::Off));
+    staged.report(written(true, Schedule::Off, "2026-10-16T12:00:00+02:00"));
+
+    // macOS applies the custom hours at once, so Night Shift goes off.
+    let effects = staged.report(reported(false, custom_hours())).effects;
+
+    assert_eq!(
+        effects,
+        vec![Effect::ScheduleWakeup {
+            at: at("2026-10-16T22:00:00+02:00").into()
+        }]
+    );
+    assert_eq!(resettable(&staged), Vec::new());
+}
+
+/// Just after login at 21:00, with Night Shift on by sunset to sunrise and no sun times yet.
+fn before_the_sun_times() -> Scenario {
+    Scenario::at(at("2026-10-16T21:00:00+02:00")).then(reported(true, Schedule::SunsetToSunrise))
+}
+
+#[test]
+fn a_snooze_adopted_before_the_sun_times_are_known_ends_at_the_turn_they_bring() {
+    let staged = before_the_sun_times().config(FIGMA_OFF).stage().unwrap();
+    activate(&staged, "com.figma.Desktop");
+    echo_on(&staged, false, Schedule::SunsetToSunrise);
+    staged.report(written(
+        true,
+        Schedule::SunsetToSunrise,
+        "2026-10-16T21:00:00+02:00",
+    ));
+    assert_eq!(
+        resettable(&staged),
+        vec![
+            adopted(figma_app(), OnOff::On, None),
+            adopted(Place::Everywhere, OnOff::On, None),
+        ]
+    );
+
+    report_zurich_sun(&staged);
+
+    let sunrise = Some("2026-10-17T05:52:14Z");
+    assert_eq!(
+        resettable(&staged),
+        vec![
+            adopted(figma_app(), OnOff::On, sunrise),
+            adopted(Place::Everywhere, OnOff::On, sunrise),
+        ]
+    );
+    activate(&staged, "com.apple.mail");
+    staged.set_now(at("2026-10-17T12:00:00+02:00"));
+    let by_day = staged
+        .report(reported(false, Schedule::SunsetToSunrise))
+        .effects;
+    assert!(!by_day.contains(&switched(true)), "{by_day:?}");
+    assert_eq!(resettable(&staged), Vec::new());
+}
+
+#[test]
+fn a_change_made_before_the_sun_times_are_known_stays_as_they_arrive() {
+    let staged = before_the_sun_times().stage().unwrap();
+
+    let adoption = staged
+        .report(written(
+            false,
+            Schedule::SunsetToSunrise,
+            "2026-10-16T21:00:00+02:00",
+        ))
+        .effects;
+    let as_they_arrive = staged.report(zurich_sun()).effects;
+
+    assert_eq!(
+        adoption,
+        vec![Effect::Adopted {
+            place: Place::Everywhere,
+            snoozed: None,
+            state: OnOff::Off,
+            until: None,
+        }]
+    );
+    assert_eq!(
+        as_they_arrive,
+        vec![Effect::ScheduleWakeup {
+            at: at("2026-10-17T05:52:14Z").into()
+        }]
+    );
+    let until_sunset = vec![adopted(
+        Place::Everywhere,
+        OnOff::Off,
+        Some("2026-10-17T16:29:41Z"),
+    )];
+    assert_eq!(resettable(&staged), until_sunset);
+    assert_eq!(resettable(&staged.restart()), until_sunset);
+    staged.set_now(at("2026-10-17T16:29:41Z"));
+    staged.report(Fact::TimerFired);
+    assert_eq!(resettable(&staged), Vec::new());
+}
+
+#[test]
+fn a_write_from_before_the_last_sunset_is_no_change_once_the_sun_times_arrive() {
+    // Off since the night before, which macOS hasn't turned on for the night yet.
+    let staged = Scenario::at(at("2026-10-16T21:00:00+02:00"))
+        .stage()
+        .unwrap();
+    staged.report(written(
+        false,
+        Schedule::SunsetToSunrise,
+        "2026-10-15T23:00:00+02:00",
+    ));
+
+    let effects = staged.report(zurich_sun()).effects;
+
+    assert_eq!(resettable(&staged), Vec::new());
+    assert!(!effects.contains(&switched(true)), "{effects:?}");
 }
 
 #[test]

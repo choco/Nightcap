@@ -14,7 +14,7 @@ Night Shift can be changed from the menu, the shortcut, the CLI and Control Cent
 - A place is everywhere, the app in front, or the site in front. A site is a domain, covering its subdomains as a domain rule does (ADR-0006): the most specific domain with a rule that covers the tab, else the tab's own domain (ADR-0017).
 - A rule lasts one of three lengths:
   - **Indefinitely**, until it's taken off.
-  - **Until the schedule next turns it back:** the next sunrise for an on and the next sunset for an off, or the end or start of custom hours, and earlier if the schedule is edited. Without a schedule there's no turn to wait for, so only an outside change sets one then, and it lasts until it's taken off.
+  - **Until the schedule next turns it back:** the next sunrise for an on and the next sunset for an off, or the end or start of custom hours, and earlier if the schedule is edited. It waits for the first turn after it was set, wherever the schedule has that turn now, so its end moves with the time zone and the sun times. Without a schedule there's no turn to wait for, so only an outside change sets one then, and it lasts until it's taken off or the user chooses a schedule. Until macOS has the sun times, an outside change's rule waits without a known end, and takes the turn they bring.
   - **Until a time:** one picked, or one of the lengths, 30 minutes, 1 hour and 2 hours unless the config's `lengths` sets others, from now.
 - A rule until the schedule turns or until a time is temporary.
 - Who sets what:
@@ -44,16 +44,16 @@ Night Shift can be changed from the menu, the shortcut, the CLI and Control Cent
 
 **Outside changes**
 
-- An outside change flips what the user sees. It takes off what the deciding place says: its temporary rule, then for everywhere its indefinite one, while they say otherwise, short of an app's or site's indefinite rule. If an indefinite rule or the schedule still says otherwise, it sets the new state as the place's temporary rule until the schedule next turns it back, as macOS's own toggle lasts.
+- An outside change flips what the user sees. It takes off what the deciding place says: its temporary rule, then for everywhere its indefinite one, while they say otherwise, short of an app's or site's indefinite rule. If an indefinite rule or the schedule still says otherwise, it sets the new state as the place's temporary rule until the schedule next turns it back, as macOS's own toggle lasts. While nothing says anything yet, as before the sun times are known, it sets everywhere's, so the schedule doesn't undo the change once they are.
 - In front of an app's or site's rule, that snoozes the rule, and the core reports it, which the shell tells as "Snoozed the Figma rule until 07:00". If everywhere says otherwise too, everywhere gets the same temporary rule, linked so that taking off either takes off both. The link stays inside the core.
 
 **The schedule**
 
-- A schedule transition ends only what waits on it. An edited schedule ends every temporary rule waiting on its next turn; those until a time, and those with no end, stay.
+- A schedule transition ends only what waits on it. An edited schedule ends every temporary rule until the schedule turns, one an outside change set with no schedule too; those until a time, and indefinite ones, stay. Turning the schedule off while Nightcap isn't running ends those that had a turn to wait for.
 
 **State and commands**
 
-- `state.json` keeps every place's temporary rule and everywhere's indefinite one, but not the apps' and sites' indefinite rules, which the config and `rules.toml` keep, each with its end, who set it, and Adoption's link (ADR-0008). Of the rules a file holds at a place, the first of each kind stays, and one Nightcap never keeps there, such as a temporary rule set by the config, is dropped.
+- `state.json` keeps every place's temporary rule and everywhere's indefinite one, but not the apps' and sites' indefinite rules, which the config and `rules.toml` keep, each with its end, who set it, and Adoption's link (ADR-0008). A rule until the schedule turns keeps since when it waits, which its end follows from, and the end it last had, which stands while the schedule or the sun times aren't known, as just after login. Clients get the end alone. Of the rules a file holds at a place, the first of each kind stays, and one Nightcap never keeps there, such as a temporary rule set by the config, is dropped.
 - Commands: `On`, `Off` and `Toggle` are the switch. `Set { place, state, length }` sets a temporary rule of the user's, for a time, until a time or until the schedule turns, in place of the place's; or, for everywhere alone, its indefinite rule, which takes off its temporary one too. An app's or site's indefinite rule is added with `AddRule` (ADR-0006). `Reset(place)` takes off what a reset does.
 - The CLI: `nightcap on|off [--for 45m | --until 23:30 | --until-schedule] [--app ID | --domain D]`, `nightcap toggle` and `nightcap reset [--app ID | --domain D]`. A length is written as `30m`, `1h` or `1h30m`.
 - The config's top-level `lengths` sets the lengths a temporary rule can be picked for, in the same form: the lengths are the model's, whichever client offers them.
@@ -71,6 +71,7 @@ Night Shift can be changed from the menu, the shortcut, the CLI and Control Cent
 
 ## Rejected alternatives
 
+- **A rule until the schedule turns keeping only the instant it ends**: the instant is wrong after a time zone change, and with no sun times yet there is none to keep, which reads the same as no schedule, so the rule never ends.
 - **Layers: a place's rule under a hold and a timer, with the schedule under everywhere's**: three names, in the storage's terms, for what differ only in how long they last.
 - **A stack at each place, one rule of each length, the shortest deciding and each giving back the next as it ends**: the menu reached a stack through one path, a length after Until …, and hid it everywhere else, while a row's line and the CLI told the whole chain.
 - **Everywhere's indefinite rule and its temporary rule in one place, each replacing the other**: on until sunrise over the switch's off lost the off for good, where at an app or a site the indefinite rule comes back.

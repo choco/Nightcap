@@ -6,7 +6,8 @@ use nightcap_protocol::{
     Length, ListedRule, OnOff, Place, Refusal, Rule, RuleAdded, RuleIdentity, SetBy,
 };
 
-use super::{indefinite, is_turn, loggable, rule};
+use super::{KeptRule, indefinite, is_turn, loggable, rule};
+use crate::schedule::Timeline;
 
 /// Every rule, as what decides now, or as a trial found them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -17,7 +18,7 @@ pub(super) struct RuleSet {
     /// Everywhere's indefinite rule: the switch's.
     switched: Option<Rule>,
     /// Each place's temporary rule, one at most.
-    temporary: Vec<Rule>,
+    temporary: Vec<KeptRule>,
     /// The place an outside change set a temporary rule at together with everywhere's: taking
     /// off either takes off both (ADR-0018).
     linked: Option<Place>,
@@ -25,7 +26,7 @@ pub(super) struct RuleSet {
 
 impl RuleSet {
     pub(super) fn new(
-        kept: Vec<Rule>,
+        kept: Vec<KeptRule>,
         linked: Option<Place>,
         ad_hoc: Vec<(RuleIdentity, OnOff)>,
     ) -> Self {
@@ -38,8 +39,9 @@ impl RuleSet {
             temporary: Vec::new(),
             linked,
         };
-        for rule in kept {
-            if !keepable(&rule) {
+        for kept in kept {
+            let rule = &kept.rule;
+            if !keepable(rule) {
                 tracing::warn!(
                     "dropped a rule from state.json that Nightcap never keeps there: {} {} {:?}, set by {:?}",
                     loggable(&rule.place),
@@ -48,21 +50,25 @@ impl RuleSet {
                     rule.set_by
                 );
             } else if rule.length == Length::Indefinite {
-                live.switched.get_or_insert(rule);
+                live.switched.get_or_insert(kept.rule);
             } else if live.temporary_at(&rule.place).is_none() {
-                live.temporary.push(rule);
+                live.temporary.push(kept);
             }
         }
         live.tidy();
         live
     }
 
-    pub(super) fn kept(&self) -> (Vec<Rule>, Option<Place>) {
+    pub(super) fn kept(&self) -> (Vec<KeptRule>, Option<Place>) {
         (
             self.temporary
                 .iter()
-                .chain(&self.switched)
                 .cloned()
+                .chain(
+                    self.switched
+                        .clone()
+                        .map(|rule| KeptRule { rule, since: None }),
+                )
                 .collect(),
             self.linked.clone(),
         )
@@ -80,8 +86,8 @@ impl RuleSet {
         &self.indefinite
     }
 
-    pub(super) fn temporary(&self) -> &[Rule] {
-        &self.temporary
+    pub(super) fn temporary(&self) -> impl Iterator<Item = &Rule> {
+        self.temporary.iter().map(|kept| &kept.rule)
     }
 
     pub(super) fn listed(&self) -> nightcap_protocol::Rules {
@@ -97,7 +103,7 @@ impl RuleSet {
                         .cloned(),
                 })
                 .collect(),
-            temporary: self.temporary.clone(),
+            temporary: self.temporary().cloned().collect(),
         }
     }
 
@@ -119,39 +125,49 @@ impl RuleSet {
         place: &Place,
         says: OnOff,
         length: Length,
+        since: Timestamp,
     ) -> Result<(), Refusal> {
         if length == Length::Indefinite && *place != Place::Everywhere {
             return Err(Refusal::IndefiniteIsAdded);
         }
         tracing::info!("{} {says} {length:?}", loggable(place));
-        self.put(rule(place.clone(), says, length, SetBy::You));
+        self.put(rule(place.clone(), says, length, SetBy::You), since);
         Ok(())
     }
 
     pub(super) fn set_everywhere(&mut self, says: OnOff) {
-        self.put(rule(
-            Place::Everywhere,
-            says,
-            Length::Indefinite,
-            SetBy::You,
-        ));
+        let switched = rule(Place::Everywhere, says, Length::Indefinite, SetBy::You);
+        self.put_indefinite(switched);
     }
 
-    pub(super) fn adopt(&mut self, place: &Place, says: OnOff, until: Option<Timestamp>) {
-        self.put(rule(
-            place.clone(),
-            says,
-            Length::UntilScheduleTurns { until },
-            SetBy::OutsideChange,
-        ));
+    /// Sets an outside change's rule, waiting since `since` for the schedule's turn, at `until`
+    /// where that can be placed.
+    pub(super) fn adopt(
+        &mut self,
+        place: &Place,
+        says: OnOff,
+        until: Option<Timestamp>,
+        since: Timestamp,
+    ) {
+        let length = Length::UntilScheduleTurns { until };
+        self.put(
+            rule(place.clone(), says, length, SetBy::OutsideChange),
+            since,
+        );
     }
 
     /// Adds everywhere's partner and the link in one operation. The place's adoption is
     /// installed too, so a link can never refer to a rule that is absent.
-    pub(super) fn link_adoption(&mut self, place: &Place, says: OnOff, until: Option<Timestamp>) {
-        self.adopt(place, says, until);
+    pub(super) fn link_adoption(
+        &mut self,
+        place: &Place,
+        says: OnOff,
+        until: Option<Timestamp>,
+        since: Timestamp,
+    ) {
+        self.adopt(place, says, until, since);
         if *place != Place::Everywhere {
-            self.adopt(&Place::Everywhere, says, until);
+            self.adopt(&Place::Everywhere, says, until, since);
             self.linked = Some(place.clone());
         }
     }
@@ -212,18 +228,22 @@ impl RuleSet {
         Ok(())
     }
 
-    pub(super) fn expire(&mut self, at: Timestamp) {
-        self.remove_temporary_where(|rule| rule.length.end().is_some_and(|end| end <= at));
+    /// Has the rules until the schedule turns follow `timeline`, then takes off those that ended
+    /// by `at`, and gives their places.
+    pub(super) fn expire(&mut self, timeline: &Timeline, at: Timestamp) -> Vec<Place> {
+        for kept in &mut self.temporary {
+            kept.follow(timeline);
+        }
+        let ended = (self.temporary)
+            .extract_if(.., |kept| kept.ended(timeline, at))
+            .map(|kept| kept.rule.place)
+            .collect();
+        self.tidy();
+        ended
     }
 
     pub(super) fn schedule_edited(&mut self) {
-        self.remove_temporary_where(|rule| {
-            matches!(rule.length, Length::UntilScheduleTurns { until: Some(_) })
-        });
-    }
-
-    fn remove_temporary_where(&mut self, remove: impl Fn(&Rule) -> bool) {
-        self.temporary.retain(|rule| !remove(rule));
+        self.temporary.retain(|kept| !is_turn(&kept.rule));
         self.tidy();
     }
 
@@ -246,7 +266,7 @@ impl RuleSet {
             return true;
         }
         let turn = is_turn(rule);
-        self.temporary.retain(|rule| rule.place != *place);
+        self.temporary.retain(|kept| kept.rule.place != *place);
         if turn
             && let Some(linked) =
                 (self.linked).take_if(|linked| linked == place || *place == Place::Everywhere)
@@ -256,29 +276,37 @@ impl RuleSet {
             } else {
                 Place::Everywhere
             };
-            (self.temporary).retain(|rule| !(rule.place == partner && is_turn(rule)));
+            (self.temporary)
+                .retain(|KeptRule { rule, .. }| !(rule.place == partner && is_turn(rule)));
         }
         true
     }
 
-    /// Puts a rule at its place: a temporary one in place of the one there, and everywhere's
-    /// indefinite one in place of both of everywhere's. Taking off one that Adoption linked
-    /// leaves its partner unlinked.
-    fn put(&mut self, rule: Rule) {
+    /// Puts a rule at its place: a temporary one in place of the one there, waiting since `since`
+    /// where it waits on the schedule, and everywhere's indefinite one in place of both of
+    /// everywhere's. Taking off one that Adoption linked leaves its partner unlinked.
+    fn put(&mut self, rule: Rule, since: Timestamp) {
         if rule.length == Length::Indefinite {
-            self.temporary.retain(|each| each.place != rule.place);
-            self.switched = Some(rule);
-        } else if let Some(each) = (self.temporary.iter_mut()).find(|each| each.place == rule.place)
-        {
-            *each = rule;
-        } else {
-            self.temporary.push(rule);
+            self.put_indefinite(rule);
+            return;
+        }
+        let kept = KeptRule::new(rule, since);
+        match (self.temporary.iter_mut()).find(|each| each.rule.place == kept.rule.place) {
+            Some(each) => *each = kept,
+            None => self.temporary.push(kept),
         }
         self.tidy();
     }
 
+    /// Puts everywhere's indefinite rule in place of both of everywhere's.
+    fn put_indefinite(&mut self, rule: Rule) {
+        self.temporary.retain(|each| each.rule.place != rule.place);
+        self.switched = Some(rule);
+        self.tidy();
+    }
+
     pub(super) fn temporary_at(&self, place: &Place) -> Option<&Rule> {
-        self.temporary.iter().find(|rule| rule.place == *place)
+        self.temporary().find(|rule| rule.place == *place)
     }
 
     /// An app's or site's indefinite rule, or everywhere's, the switch's.
@@ -296,7 +324,7 @@ impl RuleSet {
         let temporary = &self.temporary;
         self.linked.take_if(|linked| {
             ![&*linked, &Place::Everywhere].into_iter().all(|end| {
-                temporary.iter().any(|rule| {
+                temporary.iter().any(|KeptRule { rule, .. }| {
                     rule.place == *end && is_turn(rule) && rule.set_by == SetBy::OutsideChange
                 })
             })
@@ -305,7 +333,8 @@ impl RuleSet {
 
     #[cfg(test)]
     pub(super) fn assert_sound(&self) {
-        for rules in [&self.indefinite, &self.temporary] {
+        let temporary: Vec<Rule> = self.temporary().cloned().collect();
+        for rules in [&self.indefinite, &temporary] {
             for (index, rule) in rules.iter().enumerate() {
                 assert!(
                     !rules[index + 1..]
@@ -325,17 +354,22 @@ impl RuleSet {
                 .all(|rule| rule.length == Length::Indefinite && rule.place == Place::Everywhere)
         );
         assert!(
-            (self.temporary.iter()).all(|rule| rule.length != Length::Indefinite),
+            temporary
+                .iter()
+                .all(|rule| rule.length != Length::Indefinite),
+            "{temporary:?}"
+        );
+        assert!(
+            (self.temporary.iter()).all(|kept| kept.since.is_some() == is_turn(&kept.rule)),
             "{:?}",
             self.temporary
         );
         assert!(
-            (self.temporary.iter().chain(&self.switched)).all(keepable),
-            "{:?} {:?}",
-            self.temporary,
+            (temporary.iter().chain(&self.switched)).all(keepable),
+            "{temporary:?} {:?}",
             self.switched
         );
-        let rules = &self.temporary;
+        let rules = &temporary;
         if let Some(linked) = &self.linked {
             assert_ne!(*linked, Place::Everywhere);
             for end in [linked, &Place::Everywhere] {

@@ -583,7 +583,8 @@ pub enum Length {
     /// Until it's taken off.
     Indefinite,
     /// Until the schedule next turns Night Shift the other way: when it ends for an on, when it
-    /// starts for an off. None while the schedule has no turn to wait for, as with no schedule.
+    /// starts for an off. None while no turn is known, as with no schedule, or before macOS has
+    /// the sun times.
     UntilScheduleTurns { until: Option<Timestamp> },
     /// Until a time.
     Until { until: Timestamp },

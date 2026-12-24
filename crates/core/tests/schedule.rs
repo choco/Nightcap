@@ -7,11 +7,12 @@ mod common;
 use std::time::Duration;
 
 use nightcap_core::{Effect, Fact, Scenario, Staged, TintPoint};
-use nightcap_protocol::{NightShift, OnOff, Place, Schedule, TimeOfDay};
+use nightcap_protocol::{Lasting, NightShift, OnOff, Place, Schedule, TimeOfDay};
 
 use common::{
     activate, at, custom_hours, echo, forced_at, minutes, off_by_the_schedule, on_by_the_schedule,
-    report_zurich_sun, reported, resettable, send, set, switched, written, zurich_sun,
+    report_zurich_sun, reported, resettable, send, set, switched, until_turn, written, yours,
+    zurich_sun,
 };
 
 #[test]
@@ -244,6 +245,35 @@ fn a_time_zone_change_moves_the_custom_hours() {
             at: at("2026-10-16T22:00:00+01:00").into()
         }]
     );
+}
+
+#[test]
+fn a_rule_until_the_schedule_turns_follows_a_time_zone_change() {
+    let staged = on_by_the_schedule().stage().unwrap();
+    send(
+        &staged,
+        set(Place::Everywhere, OnOff::On, Lasting::UntilScheduleTurns),
+    );
+
+    staged.report(Fact::TimeZoneChanged {
+        iana_id: "America/New_York".to_owned(),
+    });
+
+    let morning = "2026-10-17T07:00:00-04:00";
+    assert_eq!(
+        resettable(&staged),
+        vec![yours(Place::Everywhere, OnOff::On, until_turn(morning))]
+    );
+    assert_eq!(
+        staged.core().snapshot().night_shift().next_off,
+        Some(at(morning))
+    );
+    staged.set_now(at("2026-10-17T07:30:00+02:00"));
+    staged.report(Fact::TimerFired);
+    assert_eq!(resettable(&staged).len(), 1);
+    staged.set_now(at(morning));
+    staged.report(Fact::TimerFired);
+    assert_eq!(resettable(&staged), Vec::new());
 }
 
 #[test]

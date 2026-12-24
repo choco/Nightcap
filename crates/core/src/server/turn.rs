@@ -42,6 +42,7 @@ impl Inner {
         let previous = std::mem::replace(&mut self.facts.timeline.schedule, checked);
         self.setup
             .schedule_reported(sun_schedule_set_aside && schedule == Schedule::Off);
+        self.rules.expire(&self.facts.timeline, now);
         if self.facts.session == Session::Back {
             // The shell's fresh read after returning: nobody could change Night Shift by
             // hand while the session was away.
@@ -63,8 +64,8 @@ impl Inner {
 
     /// Reconciles a status callback with what the core wants, by whose write it shows
     /// (ADR-0004). The schedule's switch and Nightcap's own write need nothing. Another app's
-    /// write that differs from what the core wants is an outside change, handled like the
-    /// equivalent command (ADR-0018), and told.
+    /// write that differs from what the core wants, or that comes while nothing decides yet, is
+    /// an outside change, handled like the equivalent command (ADR-0018), and told.
     fn reconcile(
         &mut self,
         enabled: bool,
@@ -86,11 +87,12 @@ impl Inner {
             }
             SwitchedBy::Nightcap => None,
             SwitchedBy::Outside => {
-                if self.decision(now).state? == observed {
+                if self.decision(now).state == Some(observed) {
                     return None;
                 }
                 tracing::info!("Night Shift turned {observed} outside Nightcap");
-                self.rules.adopt(observed, &self.facts.world(now))
+                self.rules
+                    .adopt(observed, self.facts.written_at, &self.facts.world(now))
             }
         }
     }
@@ -99,7 +101,7 @@ impl Inner {
     /// last turn. Rules end by the clock as it reads; the schedule never runs backwards, though
     /// the clock can.
     pub(crate) fn catch_up(&mut self, now: Timestamp) {
-        self.rules.expire(now);
+        self.rules.expire(&self.facts.timeline, now);
         if now <= self.facts.applied_until {
             return;
         }

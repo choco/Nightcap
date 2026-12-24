@@ -1,7 +1,7 @@
 //! The schedule math behind reconciliation (ADR-0004): what the schedule says at a moment, when
 //! it next changes, and how macOS fades it (ADR-0021).
 
-use jiff::tz::TimeZone;
+use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{SignedDuration, Timestamp, civil};
 use nightcap_protocol::{OnOff, Schedule, TimeOfDay};
 
@@ -97,74 +97,89 @@ impl SunTimes {
 }
 
 impl Timeline {
-    /// Whether the schedule has Night Shift on at `at`, or None while the schedule, or the sun
-    /// times it needs, aren't known.
+    /// Whether the schedule has Night Shift on at `at`, as its last transition left it, or None
+    /// while the schedule, or the sun times it needs, aren't known.
     pub(crate) fn scheduled_state(&self, at: Timestamp) -> Option<OnOff> {
-        match self.schedule? {
-            CheckedSchedule::Off => Some(OnOff::Off),
-            CheckedSchedule::SunsetToSunrise => self
-                .sun_times
-                .changes
-                .iter()
-                .rev()
-                .find(|&&(change, _)| change <= at)
-                .map(|&(_, on)| OnOff::from(on)),
-            CheckedSchedule::Custom { from, to } => {
-                let local = self.zone.to_datetime(at).time();
-                Some(OnOff::from(if from <= to {
-                    from <= local && local < to
-                } else {
-                    from <= local || local < to
-                }))
-            }
+        if self.schedule? == CheckedSchedule::Off {
+            return Some(OnOff::Off);
         }
+        self.changes_around(at)
+            .into_iter()
+            .rev()
+            .find(|&(change, _)| change <= at)
+            .map(|(_, on)| OnOff::from(on))
     }
 
     /// The first schedule transition after `after`.
     pub(crate) fn next_transition(&self, after: Timestamp) -> Option<Timestamp> {
-        self.transitions_around(after)
+        self.changes_around(after)
             .into_iter()
-            .filter(|&transition| transition > after)
-            .min()
+            .map(|(change, _)| change)
+            .find(|&change| change > after)
     }
 
     /// The last schedule transition at or before `at`.
     pub(crate) fn last_transition(&self, at: Timestamp) -> Option<Timestamp> {
-        self.transitions_around(at)
+        self.changes_around(at)
             .into_iter()
-            .filter(|&transition| transition <= at)
-            .max()
+            .map(|(change, _)| change)
+            .rfind(|&change| change <= at)
     }
 
-    /// The schedule transitions on either side of `at`: every sun time, or custom hours' starts
-    /// and ends from the day before `at` to the day after, since each day has one of each.
+    /// The schedule transitions on either side of `at`, in order, each with whether Night Shift
+    /// is scheduled on after it: every sun time, or custom hours' starts and ends from the day
+    /// before `at` to the day after, since each day has one of each.
     #[expect(
         clippy::expect_used,
         reason = "schedules stay millennia from jiff's limits"
     )]
-    fn transitions_around(&self, at: Timestamp) -> Vec<Timestamp> {
+    fn changes_around(&self, at: Timestamp) -> Vec<(Timestamp, bool)> {
         match self.schedule {
             None | Some(CheckedSchedule::Off) => Vec::new(),
-            Some(CheckedSchedule::SunsetToSunrise) => self
-                .sun_times
-                .changes
-                .iter()
-                .map(|&(change, _)| change)
-                .collect(),
+            Some(CheckedSchedule::SunsetToSunrise) => self.sun_times.changes.clone(),
             Some(CheckedSchedule::Custom { from, to }) => {
                 let today = self.zone.to_datetime(at).date();
-                [today.yesterday(), Ok(today), today.tomorrow()]
+                let mut changes: Vec<_> = [today.yesterday(), Ok(today), today.tomorrow()]
                     .into_iter()
                     .map(|day| day.expect("schedules stay far from jiff's limits"))
-                    .flat_map(|day| [from, to].map(|moment| day.to_datetime(moment)))
-                    .map(|local| {
-                        self.zone
-                            .to_timestamp(local)
-                            .expect("schedules stay far from jiff's limits")
+                    .flat_map(|day| {
+                        [(from, true), (to, false)].map(|(time, on)| (day.to_datetime(time), on))
                     })
+                    .collect();
+                // By the clock, so two that fall in the same skipped hour keep their order, and
+                // the end last, so hours that start as they end are never on.
+                changes.sort_by_key(|&(local, on)| (local, !on));
+                changes
+                    .into_iter()
+                    .map(|(local, on)| (self.clock_reaches(local), on))
                     .collect()
             }
         }
+    }
+
+    /// When the clock first reaches `local`: the first time round in an hour that repeats as the
+    /// clocks go back, and as they go forward for a time they skip.
+    #[expect(
+        clippy::expect_used,
+        reason = "schedules stay millennia from jiff's limits, and a gap is a transition"
+    )]
+    fn clock_reaches(&self, local: civil::DateTime) -> Timestamp {
+        let ambiguous = self.zone.to_ambiguous_timestamp(local);
+        if let AmbiguousOffset::Gap { after, .. } = ambiguous.offset() {
+            // Read with the offset after the gap, a skipped time falls before it.
+            let before_gap = after
+                .to_timestamp(local)
+                .expect("schedules stay far from jiff's limits");
+            return self
+                .zone
+                .following(before_gap)
+                .next()
+                .expect("a gap has a transition")
+                .timestamp();
+        }
+        ambiguous
+            .compatible()
+            .expect("schedules stay far from jiff's limits")
     }
 
     /// What's still to come at `at` of macOS's fades while the schedule has Night Shift on: over
@@ -308,6 +323,79 @@ mod tests {
             timeline.next_transition(at("2026-10-24T22:00:00+02:00")),
             Some(at("2026-10-25T07:00:00+01:00"))
         );
+    }
+
+    /// What the schedule says from each of `moments` on, and when it next changes.
+    fn follow(timeline: &Timeline, moments: &[&str]) -> Vec<(Option<OnOff>, Option<Timestamp>)> {
+        (moments.iter())
+            .map(|moment| {
+                (
+                    timeline.scheduled_state(at(moment)),
+                    timeline.next_transition(at(moment)),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn custom_hours_ending_in_the_repeated_hour_end_the_first_time_round() {
+        // Zurich's clocks go back from 03:00 to 02:00 that night.
+        let timeline = custom((22, 0), (2, 30));
+        let evening = Some(at("2026-10-25T22:00:00+01:00"));
+
+        assert_eq!(
+            follow(
+                &timeline,
+                &[
+                    "2026-10-25T02:10:00+02:00",
+                    "2026-10-25T02:30:00+02:00",
+                    "2026-10-25T02:10:00+01:00",
+                    "2026-10-25T02:40:00+01:00",
+                ]
+            ),
+            vec![
+                (Some(OnOff::On), Some(at("2026-10-25T02:30:00+02:00"))),
+                (Some(OnOff::Off), evening),
+                (Some(OnOff::Off), evening),
+                (Some(OnOff::Off), evening),
+            ]
+        );
+    }
+
+    #[test]
+    fn custom_hours_in_the_skipped_hour_start_and_end_as_the_clocks_go_forward() {
+        // Zurich's clocks go forward from 02:00 to 03:00 that night.
+        let before = "2026-03-29T01:59:00+01:00";
+        let jump = "2026-03-29T03:00:00+02:00";
+        let ends = custom((22, 0), (2, 30));
+        let starts = custom((2, 30), (3, 15));
+        let within = custom((2, 10), (2, 40));
+
+        assert_eq!(
+            follow(&ends, &[before, jump]),
+            vec![
+                (Some(OnOff::On), Some(at(jump))),
+                (Some(OnOff::Off), Some(at("2026-03-29T22:00:00+02:00"))),
+            ]
+        );
+        assert_eq!(
+            follow(&starts, &[before, jump, "2026-03-29T03:15:00+02:00"]),
+            vec![
+                (Some(OnOff::Off), Some(at(jump))),
+                (Some(OnOff::On), Some(at("2026-03-29T03:15:00+02:00"))),
+                (Some(OnOff::Off), Some(at("2026-03-30T02:30:00+02:00"))),
+            ]
+        );
+        assert_eq!(within.scheduled_state(at(jump)), Some(OnOff::Off));
+    }
+
+    #[test]
+    fn custom_hours_that_start_as_they_end_are_never_on() {
+        let timeline = custom((22, 0), (22, 0));
+
+        for moment in ["2026-10-16T21:59:00+02:00", "2026-10-16T22:00:00+02:00"] {
+            assert_eq!(timeline.scheduled_state(at(moment)), Some(OnOff::Off));
+        }
     }
 
     #[test]

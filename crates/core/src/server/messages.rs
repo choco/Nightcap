@@ -139,8 +139,8 @@ pub enum Effect {
     },
     CancelWakeup,
     /// Tells the user Night Shift switched outside Nightcap, taken as flipping what they see
-    /// (ADR-0018): `place` has a rule saying `state` until the schedule turns, at `until` if it
-    /// has a turn, snoozing its indefinite rule, if one decided.
+    /// (ADR-0018): `place` has a rule saying `state` until the schedule turns, at `until` if
+    /// its turn is known, snoozing its indefinite rule, if one decided.
     Adopted {
         place: Place,
         snoozed: Option<RuleIdentity>,
