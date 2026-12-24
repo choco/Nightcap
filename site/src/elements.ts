@@ -5,6 +5,7 @@ import { Clock } from "./components/Clock.element";
 import { Desk } from "./components/Desk.element";
 import { Doodles } from "./components/Doodles.element";
 import { Evening } from "./components/Evening.element";
+import { Year } from "./components/Footer.element";
 import { Lens } from "./components/Lens.element";
 import { Switch } from "./components/Nav.element";
 import { Shortcut } from "./components/Shortcut.element";
@@ -35,6 +36,7 @@ const ELEMENTS = {
 	"nightcap-shortcut": Shortcut,
 	"nightcap-switch": Switch,
 	"nightcap-theme-switch": ThemeSwitch,
+	"nightcap-year": Year,
 };
 
 define(ELEMENTS);

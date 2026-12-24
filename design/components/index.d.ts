@@ -58,6 +58,10 @@ declare class Evening extends HTMLElement {
   connectedCallback(): void;
   disconnectedCallback(): void;
 }
+/** `<nightcap-year>` (`Footer`): the current year, in place of the one the page was built in. */
+declare class Year extends HTMLElement {
+  connectedCallback(): void;
+}
 /** `<nightcap-lens>` (`Lens`): moves the true-colour circle and its ring over the page.
  *
  *  The circle follows the pointer, staying under it through scrolling. After 2.5 s still, it
@@ -113,6 +117,7 @@ declare const ELEMENTS: {
   "nightcap-shortcut": typeof Shortcut;
   "nightcap-switch": typeof Switch;
   "nightcap-theme-switch": typeof ThemeSwitch;
+  "nightcap-year": typeof Year;
 };
 type Tags = Record<keyof typeof ELEMENTS, JSX.HTMLAttributes<HTMLElement>>;
 declare module "@solidjs/web" {

@@ -86,7 +86,9 @@ export function Footer() {
 					</a>
 				))}
 			</span>
-			<span class={styles.year}>© 2026</span>
+			<span class={styles.year}>
+				© <nightcap-year>{new Date().getFullYear()}</nightcap-year>
+			</span>
 			<ThemeSwitch class={styles.switch} />
 		</footer>
 	);
