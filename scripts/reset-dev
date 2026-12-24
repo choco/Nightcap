@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Clears the dev build's state, preferences, caches and privacy grants so
+# onboarding and permission flows can be tested from scratch. Leaves the
+# release install untouched. Pass --config to remove the dev config.toml too.
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+
+remove_config=false
+if [ "${1:-}" = "--config" ]; then
+  remove_config=true
+elif [ "$#" -gt 0 ]; then
+  echo "error: usage: reset-dev [--config]" >&2
+  exit 1
+fi
+
+bundle_id="io.github.choco.nightcap.dev"
+xdg_config="${XDG_CONFIG_HOME:-$HOME/.config}/nightcap-dev"
+xdg_data="${XDG_DATA_HOME:-$HOME/.local/share}/nightcap-dev"
+xdg_state="${XDG_STATE_HOME:-$HOME/.local/state}/nightcap-dev"
+
+# Quit Nightcap Dev first so it doesn't rewrite preferences or state on exit.
+if pgrep -x "Nightcap Dev" >/dev/null 2>&1; then
+  osascript -e "tell application id \"$bundle_id\" to quit" >/dev/null 2>&1 || true
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    pgrep -x "Nightcap Dev" >/dev/null 2>&1 || break
+    sleep 0.2
+  done
+  pkill -x "Nightcap Dev" >/dev/null 2>&1 || true
+fi
+
+defaults delete "$bundle_id" >/dev/null 2>&1 || true
+rm -f "$HOME/Library/Preferences/$bundle_id.plist"
+rm -rf "$HOME/Library/Caches/$bundle_id"
+rm -rf "$HOME/Library/Application Support/Nightcap Dev"
+rm -f "$xdg_state/state.json"
+rm -f "$xdg_data/rules.toml"
+if [ "$remove_config" = true ]; then
+  rm -f "$xdg_config/config.toml"
+fi
+
+tccutil reset All "$bundle_id" >/dev/null 2>&1 || true
+
+echo "Reset Nightcap Dev state and privacy grants."
+if [ -f "$xdg_config/config.toml" ]; then
+  echo "Kept $xdg_config/config.toml (pass --config to remove it too)."
+fi
