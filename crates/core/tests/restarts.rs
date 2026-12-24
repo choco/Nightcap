@@ -3,14 +3,14 @@
 
 mod common;
 
-use nightcap_core::{Effect, Scenario, Staged};
+use nightcap_core::{Effect, Fact, Scenario, Staged};
 use nightcap_protocol::{Command, Lasting, Length, OnOff, Place, Schedule};
 
 use common::{
-    accessibility_granted, activate, activate_browser, activate_event, add_rule, adopted, at,
-    books, custom_hours, echo, figma_app, forced, in_books_at_noon, late, launch, mail, minutes,
-    on_by_the_schedule, report_zurich_sun, reported, resettable, rules, send, set, switched, until,
-    until_turn, watch, written, yours,
+    FIGMA_OFF, accessibility_granted, activate, activate_browser, activate_event, add_rule,
+    adopted, at, books, custom_hours, echo, figma_app, forced, in_books_at_noon, late, launch,
+    mail, minutes, on_by_the_schedule, on_figma, report_zurich_sun, reported, resettable, rules,
+    send, set, switched, until, until_turn, watch, written, yours,
 };
 
 /// Snoozes the Figma rule until 07:00, then turns Night Shift off everywhere for an hour.
@@ -279,6 +279,91 @@ fn after_a_clean_exit_a_force_still_in_place_comes_back() {
             },
         ]
     );
+    assert_eq!(resettable(&staged), Vec::new());
+}
+
+#[test]
+fn a_force_left_on_by_quitting_while_another_user_is_in_front_is_not_an_outside_change() {
+    let stopped = forced();
+    stopped.report(Fact::SessionChanged { active: false });
+    assert_eq!(stopped.stop().effects, Vec::new());
+
+    let staged = stopped.restart_at(at("2026-10-16T23:10:00+02:00"));
+    // Still off, as the force wrote it before the other user came to the front.
+    let effects = staged
+        .report(written(false, custom_hours(), "2026-10-16T23:00:00+02:00"))
+        .effects;
+
+    assert!(effects.contains(&switched(true)), "{effects:?}");
+    assert_eq!(resettable(&staged), Vec::new());
+}
+
+#[test]
+fn a_force_on_its_way_as_another_user_comes_to_the_front_is_not_an_outside_change() {
+    let stopped = late()
+        .config(FIGMA_OFF)
+        .then(reported(true, custom_hours()))
+        .stage()
+        .unwrap();
+    assert_eq!(
+        activate(&stopped, "com.figma.Desktop"),
+        vec![switched(false)]
+    );
+    // The write lands unseen.
+    stopped.report(Fact::SessionChanged { active: false });
+    stopped.stop();
+
+    let staged = stopped.restart_at(at("2026-10-16T23:10:00+02:00"));
+    staged.report(written(false, custom_hours(), "2026-10-16T23:00:00+02:00"));
+
+    assert_eq!(resettable(&staged), Vec::new());
+}
+
+#[test]
+fn a_force_left_on_while_away_is_forgotten_once_the_schedule_turns() {
+    let stopped = forced();
+    stopped.report(Fact::SessionChanged { active: false });
+    stopped.set_now(at("2026-10-17T22:30:00+02:00"));
+    stopped.report(Fact::TimerFired);
+    stopped.stop();
+
+    let staged = stopped.restart_at(at("2026-10-17T23:00:00+02:00"));
+    // The user's own off, well after the schedule turned Night Shift on.
+    staged.report(written(false, custom_hours(), "2026-10-17T22:45:00+02:00"));
+
+    assert_eq!(
+        resettable(&staged),
+        vec![adopted(
+            Place::Everywhere,
+            OnOff::Off,
+            Some("2026-10-18T22:00:00+02:00")
+        )]
+    );
+}
+
+#[test]
+fn after_a_crash_before_a_new_watchs_first_read_the_force_it_kept_is_not_an_outside_change() {
+    let crashed = on_figma().stage().unwrap();
+    assert_eq!(
+        activate_browser(&crashed, "com.google.Chrome"),
+        vec![watch("com.google.Chrome", 2)]
+    );
+
+    let staged = crashed.restart_at(at("2026-10-16T23:10:00+02:00"));
+    staged.report(written(false, custom_hours(), "2026-10-16T23:00:00+02:00"));
+
+    assert_eq!(resettable(&staged), Vec::new());
+}
+
+#[test]
+fn a_crash_before_the_first_report_keeps_what_the_run_before_left() {
+    let crashed = forced();
+    let crashed_again = crashed.restart();
+    activate(&crashed_again, "com.apple.Terminal");
+
+    let staged = crashed_again.restart_at(at("2026-10-16T23:10:00+02:00"));
+    staged.report(written(false, custom_hours(), "2026-10-16T23:00:00+02:00"));
+
     assert_eq!(resettable(&staged), Vec::new());
 }
 

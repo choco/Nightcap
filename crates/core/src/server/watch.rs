@@ -24,9 +24,20 @@ impl Watching {
         self.watch.is_some()
     }
 
-    /// A watch started and its first read hasn't arrived.
+    /// Whether a watch keeps Night Shift as it is until its first read.
     pub(crate) fn awaits_first_read(&self) -> bool {
-        self.watch.as_ref().is_some_and(|watch| !watch.reported)
+        self.watch
+            .as_ref()
+            .is_some_and(|watch| watch.awaits_first_read)
+    }
+
+    /// Ends the wait for the watch that runs: the user asked for a change, which the write
+    /// carries out however many inputs it takes to land (ADR-0004, ADR-0012). The next watch
+    /// waits for its own first read.
+    pub(crate) fn stop_awaiting(&mut self) {
+        if let Some(watch) = &mut self.watch {
+            watch.awaits_first_read = false;
+        }
     }
 }
 
@@ -51,7 +62,7 @@ impl Inner {
         // The host itself is never logged (ADR-0009).
         match &mut self.watching.watch {
             Some(watch) if watch.generation == generation => {
-                watch.reported = true;
+                watch.awaits_first_read = false;
                 self.facts.context.host = host.as_deref().and_then(Host::new);
                 tracing::debug!("host reported for watch {generation}");
             }
@@ -75,7 +86,7 @@ impl Inner {
                 self.watching.watch = Some(Watch {
                     bundle_id: bundle_id.clone(),
                     generation,
-                    reported: false,
+                    awaits_first_read: true,
                 });
                 Some(Effect::WatchBrowser {
                     bundle_id: bundle_id.into(),
@@ -92,9 +103,11 @@ impl Inner {
     }
 }
 
-/// The browser being watched, and whether its first read under this generation has arrived.
+/// The browser being watched.
 struct Watch {
     bundle_id: BundleId,
     generation: u64,
-    reported: bool,
+    /// Night Shift stays as it is until the first read under this generation, or a command that
+    /// changes a rule.
+    awaits_first_read: bool,
 }

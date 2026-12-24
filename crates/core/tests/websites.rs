@@ -4,12 +4,14 @@
 mod common;
 
 use nightcap_core::{Effect, Fact, Staged};
-use nightcap_protocol::{Command, Lasting, OnOff, Place, Reason, Refusal, WebsiteChecking};
+use nightcap_protocol::{
+    Command, Lasting, OnOff, Place, Reason, Refusal, RuleIdentity, WebsiteChecking,
+};
 
 use common::{
-    accessibility_granted, activate, activate_browser, custom_hours, domain_rule, echo, late,
-    minutes, noon, on_by_the_schedule, on_figma, refusal, report_host, reported, resettable, send,
-    set, switched, until_turn, watch, with_figma_domain, yours,
+    accessibility_granted, activate, activate_browser, add_rule, custom_hours, domain_rule, echo,
+    late, minutes, noon, on_by_the_schedule, on_figma, refusal, report_host, reported, resettable,
+    send, set, switched, until_turn, watch, with_figma_domain, yours,
 };
 
 /// Website checking is useless without Accessibility, so tests about it start granted.
@@ -88,6 +90,76 @@ fn a_new_watch_leaves_night_shift_alone_until_its_first_read() {
         vec![watch("com.google.Chrome", 2)]
     );
     assert_eq!(report_host(&staged, 2, "www.figma.com"), Vec::new());
+}
+
+#[test]
+fn a_command_takes_effect_before_a_new_watchs_first_read() {
+    let figma_site = Place::Domain("figma.com".parse().unwrap());
+    let chrome = Place::App("com.google.Chrome".parse().unwrap());
+    let chrome_rule = RuleIdentity::App("com.google.Chrome".parse().unwrap());
+    for (command, night_shift) in [
+        (Command::Off, false),
+        (Command::Toggle, false),
+        (set(Place::Everywhere, OnOff::Off, minutes(30)), false),
+        (set(chrome, OnOff::Off, minutes(30)), false),
+        (add_rule(chrome_rule, OnOff::Off), false),
+    ] {
+        let staged = with_figma_domain().stage().unwrap();
+        activate_browser(&staged, "com.google.Chrome");
+
+        let (effects, _) = send(&staged, command.clone());
+
+        assert!(
+            effects.contains(&switched(night_shift)),
+            "{command:?}: {effects:?}"
+        );
+    }
+    // Night Shift is still off by the site left behind.
+    for command in [Command::On, Command::Reset(figma_site)] {
+        let staged = on_figma().stage().unwrap();
+        activate_browser(&staged, "com.google.Chrome");
+
+        let (effects, _) = send(&staged, command.clone());
+
+        assert_eq!(effects, vec![switched(true)], "{command:?}");
+    }
+}
+
+#[test]
+fn a_command_ends_the_wait_for_its_watch_alone() {
+    let staged = with_figma_domain().stage().unwrap();
+    activate_browser(&staged, "com.google.Chrome");
+    send(&staged, Command::Off);
+
+    // Asked again until the status shows the write (ADR-0004).
+    assert_eq!(staged.report(Fact::Woke).effects, vec![switched(false)]);
+    echo(&staged, false);
+    send(&staged, Command::On);
+    echo(&staged, true);
+    assert_eq!(
+        report_host(&staged, 1, "www.figma.com"),
+        vec![switched(false)]
+    );
+    echo(&staged, false);
+
+    assert_eq!(
+        activate_browser(&staged, "com.apple.Safari"),
+        vec![watch("com.apple.Safari", 2)]
+    );
+}
+
+#[test]
+fn a_refused_command_leaves_a_new_watch_waiting_for_its_first_read() {
+    let staged = on_figma().stage().unwrap();
+    activate_browser(&staged, "com.google.Chrome");
+
+    let (effects, response) = send(
+        &staged,
+        Command::RemoveRule("app:com.apple.mail".parse().unwrap()),
+    );
+
+    assert_eq!(effects, Vec::new());
+    assert!(matches!(refusal(response), Refusal::NoSuchRule { .. }));
 }
 
 #[test]

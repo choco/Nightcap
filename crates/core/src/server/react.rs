@@ -60,7 +60,9 @@ pub(crate) fn react(inner: &mut Inner, input: Input, now: Timestamp) -> (Outcome
                 Fact::Launched => Cause::Launch,
                 _ => Cause::Fact,
             };
-            (cause, inner.fact(fact, now), None, None)
+            let mut effects = inner.fact(fact, now);
+            effects.extend(inner.apply_config_night_shift());
+            (cause, effects, None, None)
         }
         Input::Command(command, ReplyTo::App(ticket)) => {
             let (effects, answer) = inner.command(&command, now);
@@ -84,7 +86,7 @@ pub(crate) fn react(inner: &mut Inner, input: Input, now: Timestamp) -> (Outcome
     effects.extend(inner.rewatch());
     effects.extend(inner.enforce(now));
     effects.extend(inner.reschedule(now));
-    inner.save(now);
+    inner.save();
     (
         Outcome {
             cause,
@@ -99,7 +101,7 @@ impl Inner {
     /// What a fact changes, and the effects it calls for itself.
     fn fact(&mut self, fact: Fact, now: Timestamp) -> Vec<Effect> {
         match fact {
-            Fact::Launched => return self.launched(),
+            Fact::Launched => return self.launched().into_iter().collect(),
             Fact::AppActivated {
                 bundle_id,
                 is_browser,
@@ -137,7 +139,7 @@ impl Inner {
                     .into_iter()
                     .collect();
             }
-            Fact::StrengthChanged { value } => self.strength = Some(value),
+            Fact::StrengthChanged { value } => self.strength_reported(value),
             // The shell's timer is spent, whether or not what it waited for came due.
             Fact::TimerFired => self.wakeup = None,
             Fact::SunTimesChanged { sunrises, sunsets } => {

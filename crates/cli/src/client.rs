@@ -15,7 +15,7 @@ use nightcap_protocol::{
 };
 use serde::Serialize;
 
-use crate::{Failure, unexpected_reply};
+use crate::{Failure, unexpected_reply, wording};
 
 /// How long the server may take to answer, including the core's turn at a command.
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -28,9 +28,15 @@ pub(crate) fn request(
     let socket = instance
         .socket_path()
         .context("couldn't locate the socket")?;
-    let stream = connect(&socket, wait)?;
+    converse(connect(&socket, wait)?, request, TIMEOUT)
+}
+
+/// Says hello over `stream`, then sends `request` and gives its answer, each reply within
+/// `timeout`. A command left without an answer may have reached the core, which can still carry
+/// it out, so the failure says so.
+fn converse(stream: UnixStream, request: &Request, timeout: Duration) -> Result<Payload, Failure> {
     stream
-        .set_read_timeout(Some(TIMEOUT))
+        .set_read_timeout(Some(timeout))
         .context("couldn't set a timeout on the socket")?;
     let mut reader = BufReader::new(stream.try_clone().context("couldn't read the socket")?);
     let mut writer = stream;
@@ -49,7 +55,11 @@ pub(crate) fn request(
         Err(_) => return Err(Failure::Mismatch(None)),
     }
     send(&mut writer, request)?;
-    let response = serde_json::from_str(&receive(&mut reader)?)
+    let answer = receive(&mut reader).map_err(|error| match request {
+        Request::Command(_) => error.context(wording::may_still_apply()),
+        Request::Queries(_) => error,
+    })?;
+    let response = serde_json::from_str(&answer)
         .context("Nightcap sent a message this CLI doesn't understand")?;
     match response {
         Response::Ok(payload) => Ok(payload),
@@ -205,6 +215,60 @@ fn receive(reader: &mut impl BufRead) -> anyhow::Result<String> {
         .context("Nightcap didn't answer in time")?;
     anyhow::ensure!(read > 0, "Nightcap closed the connection without answering");
     Ok(line)
+}
+
+#[cfg(test)]
+mod conversation_tests {
+    use super::*;
+
+    /// How `request` fails when the server says hello, then holds on to the request for
+    /// `silence` and closes the connection.
+    fn unanswered(request: &Request, silence: Duration) -> String {
+        let (client, server) = UnixStream::pair().unwrap();
+        let serving = thread::spawn(move || {
+            let mut reader = BufReader::new(server.try_clone().unwrap());
+            let mut writer = server;
+            receive(&mut reader).unwrap();
+            send(&mut writer, &HelloReply::Hello(Hello::current())).unwrap();
+            receive(&mut reader).unwrap();
+            thread::sleep(silence);
+        });
+        let failed = converse(client, request, Duration::from_millis(200));
+        serving.join().unwrap();
+        let Err(Failure::Unreachable(error)) = failed else {
+            panic!("no answer counts as not reaching Nightcap");
+        };
+        format!("{error:#}")
+    }
+
+    #[test]
+    fn a_command_left_without_an_answer_says_it_may_still_apply() {
+        let command = Request::Command(nightcap_protocol::Command::Off);
+
+        let timed_out = unanswered(&command, Duration::from_millis(600));
+        let closed = unanswered(&command, Duration::ZERO);
+
+        assert!(
+            timed_out.starts_with(
+                "the command was sent and may still apply: Nightcap didn't answer in time"
+            ),
+            "{timed_out}"
+        );
+        assert_eq!(
+            closed,
+            "the command was sent and may still apply: Nightcap closed the connection without answering"
+        );
+    }
+
+    #[test]
+    fn a_query_left_without_an_answer_says_only_that() {
+        let queries = Request::Queries(vec![Query::NightShift]);
+
+        assert_eq!(
+            unanswered(&queries, Duration::ZERO),
+            "Nightcap closed the connection without answering"
+        );
+    }
 }
 
 // Staged cores exist only in debug builds.

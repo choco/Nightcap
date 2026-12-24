@@ -328,6 +328,11 @@ pub(crate) fn malformed(message: &str) -> String {
     format!("Nightcap couldn't read the request: {message}")
 }
 
+/// Why a command failed that was sent and got no answer, ahead of what went wrong.
+pub(crate) fn may_still_apply() -> &'static str {
+    "the command was sent and may still apply"
+}
+
 pub(crate) fn unexpected_reply() -> String {
     "Nightcap sent a reply this CLI doesn't expect".to_owned()
 }

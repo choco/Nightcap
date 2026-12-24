@@ -4,13 +4,13 @@
 //! has decided it.
 
 use std::fs::{self, DirBuilder, Permissions};
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use nightcap_protocol::{
     Hello, HelloMessage, HelloReply, IoFailure, PROTOCOL_VERSION, Request, Response,
@@ -22,8 +22,12 @@ use crate::server::mailbox::{Mail, Mailbox};
 use crate::server::react::{Input, ReplyTo};
 use crate::server::snapshot::Published;
 
-/// How long a client may take to send a line, and how long it waits for the core's thread.
+/// How long a whole conversation may take, the core's turn at a command included: clients are
+/// served one at a time, so a stuck one holds up the next.
 const TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The longest line a client may send, in bytes, far beyond any request.
+const LONGEST_LINE: u64 = 64 * 1024;
 
 /// The socket a server listens on, and where it lives, which the core's thread removes on the way
 /// out.
@@ -84,7 +88,9 @@ pub(crate) fn serve(
 
 fn accept(listener: &UnixListener, mailbox: &Mailbox, published: &Published) {
     for stream in listener.incoming() {
-        match stream.and_then(|stream| converse(stream, mailbox, published)) {
+        match stream
+            .and_then(|stream| converse(&stream, Instant::now() + TIMEOUT, mailbox, published))
+        {
             Ok(()) => {}
             // A client that leaves before saying anything, such as another instance checking
             // whether this one is alive.
@@ -96,17 +102,16 @@ fn accept(listener: &UnixListener, mailbox: &Mailbox, published: &Published) {
     }
 }
 
-fn converse(stream: UnixStream, mailbox: &Mailbox, published: &Published) -> io::Result<()> {
-    // macOS refuses socket options once the peer has closed its end.
-    stream.set_read_timeout(Some(TIMEOUT)).map_err(|error| {
-        if error.kind() == io::ErrorKind::InvalidInput {
-            io::Error::new(io::ErrorKind::UnexpectedEof, "the client hung up")
-        } else {
-            error
-        }
-    })?;
-    let mut reader = BufReader::new(stream.try_clone()?);
-    let mut writer = stream;
+/// One client's hello and request, answered by `deadline` or not at all. A command may still
+/// be carried out after it.
+fn converse(
+    stream: &UnixStream,
+    deadline: Instant,
+    mailbox: &Mailbox,
+    published: &Published,
+) -> io::Result<()> {
+    let mut reader = BufReader::new(Timed { stream, deadline });
+    let mut writer = Timed { stream, deadline };
 
     let hello = match read_line::<HelloMessage>(&mut reader)? {
         Ok(message) => message.hello,
@@ -134,7 +139,7 @@ fn converse(stream: UnixStream, mailbox: &Mailbox, published: &Published) -> io:
             mailbox
                 .post(Mail::Input(Input::Command(command, ReplyTo::Cli(reply))))
                 .map_err(io::Error::other)?;
-            Response::from(answer.recv_timeout(TIMEOUT).map_err(|_| {
+            Response::from(answer.recv_timeout(left(deadline)?).map_err(|_| {
                 io::Error::new(
                     io::ErrorKind::TimedOut,
                     "the core's thread didn't answer in time",
@@ -145,23 +150,80 @@ fn converse(stream: UnixStream, mailbox: &Mailbox, published: &Published) -> io:
     write_line(&mut writer, &response)
 }
 
+/// The time left until `deadline`, or the error of having passed it.
+fn left(deadline: Instant) -> io::Result<Duration> {
+    let left = deadline.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "the conversation took too long",
+        ));
+    }
+    Ok(left)
+}
+
+/// A client's stream whose every read and write ends by one deadline, however little each moves.
+struct Timed<'a> {
+    stream: &'a UnixStream,
+    deadline: Instant,
+}
+
+/// macOS refuses socket options once the peer has closed its end, when no read or write waits.
+fn unless_closed(set: io::Result<()>) -> io::Result<()> {
+    set.or_else(|error| match error.kind() {
+        io::ErrorKind::InvalidInput => Ok(()),
+        _ => Err(error),
+    })
+}
+
+impl Read for Timed<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        unless_closed(self.stream.set_read_timeout(Some(left(self.deadline)?)))?;
+        self.stream.read(buffer)
+    }
+}
+
+impl Write for Timed<'_> {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        unless_closed(self.stream.set_write_timeout(Some(left(self.deadline)?)))?;
+        self.stream.write(buffer)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.stream.flush()
+    }
+}
+
+/// Why a client's line can't be taken for a message.
+#[derive(Debug, thiserror::Error)]
+enum Unreadable {
+    #[error("a line can't be longer than {LONGEST_LINE} bytes")]
+    TooLong,
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+}
+
 /// Reads one line; the outer error is the connection's, the inner one the message's.
-fn read_line<T: DeserializeOwned>(
-    reader: &mut impl BufRead,
-) -> io::Result<Result<T, serde_json::Error>> {
-    let mut line = String::new();
-    if reader.read_line(&mut line)? == 0 {
+fn read_line<T: DeserializeOwned>(reader: &mut impl BufRead) -> io::Result<Result<T, Unreadable>> {
+    let mut line = Vec::new();
+    // One byte past the longest line tells a longer one from it.
+    let mut capped = reader.take(LONGEST_LINE + 1);
+    if capped.read_until(b'\n', &mut line)? == 0 {
         return Err(io::Error::new(
             io::ErrorKind::UnexpectedEof,
             "the client hung up",
         ));
     }
-    Ok(serde_json::from_str(&line))
+    if capped.limit() == 0 {
+        return Ok(Err(Unreadable::TooLong));
+    }
+    Ok(serde_json::from_slice(&line).map_err(Unreadable::from))
 }
 
 fn write_line(writer: &mut impl Write, message: &impl Serialize) -> io::Result<()> {
-    serde_json::to_writer(&mut *writer, message)?;
-    writer.write_all(b"\n")?;
+    let mut line = serde_json::to_vec(message)?;
+    line.push(b'\n');
+    writer.write_all(&line)?;
     writer.flush()
 }
 
@@ -183,7 +245,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::{Arc, mpsc};
     use std::thread;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use nightcap_protocol::{
         Answer, Command, Decision, Done, ExportFormat, Front, Hello, HelloMessage, HelloReply,
@@ -191,7 +253,7 @@ mod tests {
         PlaceInFront, Query, Request, Response,
     };
 
-    use super::{bind, serve};
+    use super::{LONGEST_LINE, Timed, bind, converse, read_line, serve};
     use crate::server::mailbox::{Mail, Mailbox};
     use crate::server::react::{Input, ReplyTo};
     use crate::server::snapshot::{Published, Snapshot};
@@ -335,6 +397,105 @@ mod tests {
             "{response:?}"
         );
         assert!(inbox.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_line_longer_than_any_request_is_refused_before_the_core() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = socket_in(&dir);
+        let inbox = served(&socket);
+        let mut client = Client::connect(&socket);
+        client.hello(PROTOCOL_VERSION);
+
+        // It never ends, so only the cap can answer it.
+        let line = vec![b' '; usize::try_from(LONGEST_LINE).unwrap() + 1];
+        client.writer.write_all(&line).unwrap();
+        let response: Response = client.receive();
+
+        assert!(
+            matches!(&response, Response::Malformed { message } if message.contains("longer")),
+            "{response:?}"
+        );
+        assert!(inbox.try_recv().is_err());
+    }
+
+    /// How a conversation with `client` ends when it may take 300 milliseconds, and how long it
+    /// took, with no core's thread to answer a command.
+    fn conversed(client: impl FnOnce(UnixStream) + Send + 'static) -> (std::io::Error, Duration) {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let (mailbox, _inbox) = Mailbox::new();
+        let stage = noon();
+        let published = Published::new(Snapshot::of(&stage.inner, stage.now()));
+        let talking = thread::spawn(move || client(theirs));
+        let began = Instant::now();
+
+        let ended = converse(
+            &ours,
+            began + Duration::from_millis(300),
+            &mailbox,
+            &published,
+        );
+
+        let took = began.elapsed();
+        drop(ours);
+        talking.join().unwrap();
+        (ended.unwrap_err(), took)
+    }
+
+    #[test]
+    fn a_client_that_keeps_sending_a_little_is_dropped_at_the_conversations_deadline() {
+        let (error, took) = conversed(|mut client| {
+            // Five seconds of it, unless it's dropped first.
+            for _ in 0..250 {
+                if client.write_all(b" ").is_err() {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+        });
+
+        assert!(
+            matches!(
+                error.kind(),
+                std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+            ),
+            "{error:?}"
+        );
+        assert!(took < Duration::from_secs(3), "{took:?}");
+    }
+
+    #[test]
+    fn a_command_the_core_is_slow_to_decide_ends_at_the_conversations_deadline() {
+        let (error, took) = conversed(|stream| {
+            let mut client = Client {
+                reader: BufReader::new(stream.try_clone().unwrap()),
+                writer: stream,
+            };
+            client.hello(PROTOCOL_VERSION);
+            client.send(&serde_json::to_string(&Request::Command(Command::Off)).unwrap());
+            let mut answer = String::new();
+            assert_eq!(client.reader.read_line(&mut answer).unwrap(), 0);
+        });
+
+        assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+        assert!(took < Duration::from_secs(3), "{took:?}");
+    }
+
+    #[test]
+    fn what_a_client_sent_before_it_hung_up_is_still_read() {
+        let (ours, mut theirs) = UnixStream::pair().unwrap();
+        let sent = Request::Command(Command::Off);
+        writeln!(theirs, "{}", serde_json::to_string(&sent).unwrap()).unwrap();
+        drop(theirs);
+        let mut reader = BufReader::new(Timed {
+            stream: &ours,
+            deadline: Instant::now() + Duration::from_secs(5),
+        });
+
+        assert_eq!(read_line::<Request>(&mut reader).unwrap().unwrap(), sent);
+        let ended = read_line::<Request>(&mut reader).unwrap_err();
+
+        assert_eq!(ended.kind(), std::io::ErrorKind::UnexpectedEof);
     }
 
     #[test]

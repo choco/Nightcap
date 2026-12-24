@@ -27,6 +27,7 @@ impl Inner {
             return None;
         }
         self.facts.written_at = written_at;
+        self.facts.on_its_way = None;
         let observed = if enabled {
             NightShift::On
         } else {
@@ -171,13 +172,13 @@ impl Inner {
     /// to the schedule during one of the schedule's fades carries what's left of that fade, which
     /// a write cuts short in macOS (ADR-0021). The shell writes once while the same write is on
     /// its way, so asking again before its status arrives changes nothing.
-    pub(crate) fn enforce(&self, now: Timestamp) -> Option<Effect> {
+    pub(crate) fn enforce(&mut self, now: Timestamp) -> Option<Effect> {
         if self.facts.night_shift == NightShift::Unavailable
             || self.facts.session != Session::Active
         {
             return None;
         }
-        // A new watch keeps Night Shift as it is until its first read (ADR-0012).
+        // A new watch keeps Night Shift as it is until its first read, or a command (ADR-0012).
         if self.watching.awaits_first_read() {
             return None;
         }
@@ -194,6 +195,7 @@ impl Inner {
         } else {
             None
         };
+        self.facts.on_its_way = Some(OnOff::from(wanted));
         Some(Effect::SetNightShift {
             enabled: wanted,
             tint,

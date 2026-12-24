@@ -12,7 +12,7 @@ use crate::schedule::{SunTimes, Timeline};
 use crate::server::state::{Facts, Inner, Loaded, Session};
 use crate::server::watch::Watching;
 use crate::setup::SetupState;
-use crate::storage::config;
+use crate::storage::config::{self, NightShiftConfig};
 use crate::storage::file::Files;
 use crate::storage::{ad_hoc_rules, saved_state};
 use crate::{CoreError, Effect};
@@ -59,6 +59,7 @@ impl Inner {
             facts: Facts {
                 night_shift: NightShift::Unavailable,
                 written_at: None,
+                on_its_way: None,
                 left_by_last_run: persisted.night_shift,
                 session: Session::Active,
                 timeline: Timeline {
@@ -91,6 +92,7 @@ impl Inner {
                 lengths: config.lengths,
                 config_night_shift: config.night_shift,
                 applied_from_config: persisted.applied_from_config,
+                asked_from_config: None,
                 ad_hoc_error,
             },
             saved: persisted,
@@ -99,14 +101,11 @@ impl Inner {
         inner
     }
 
-    /// The shell's launch: starts the updater where this install updates itself, and applies the
-    /// config's `[night_shift]`.
-    pub(crate) fn launched(&mut self) -> Vec<Effect> {
-        let updater = (self.install == Install::SelfManaged).then_some(Effect::StartUpdater);
-        updater
-            .into_iter()
-            .chain(self.apply_config_night_shift())
-            .collect()
+    /// The shell's launch: starts the updater where this install updates itself, and lets the
+    /// config's `[night_shift]` be applied from here on.
+    pub(crate) fn launched(&mut self) -> Option<Effect> {
+        self.loaded.asked_from_config = Some(NightShiftConfig::default());
+        (self.install == Install::SelfManaged).then_some(Effect::StartUpdater)
     }
 }
 

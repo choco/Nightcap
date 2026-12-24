@@ -5,14 +5,14 @@
 use jiff::Timestamp;
 use nightcap_protocol::{
     CheckKind, CheckState, Command, Done, FileError, Install, LoginItem, NightShift, OnOff,
-    Refusal, RuleAdded, RuleIdentity,
+    Refusal, RuleAdded, RuleIdentity, Schedule,
 };
 
 use crate::Effect;
 use crate::rules::Rules;
 use crate::schedule::{CheckedSchedule, OutOfRange};
-use crate::server::state::Inner;
-use crate::storage::config;
+use crate::server::state::{Inner, Session};
+use crate::storage::config::{self, NightShiftConfig};
 use crate::storage::file::File;
 
 impl Inner {
@@ -157,6 +157,18 @@ impl Inner {
             }
         };
         done.map(|()| {
+            if matches!(
+                command,
+                Command::On
+                    | Command::Off
+                    | Command::Toggle
+                    | Command::Set { .. }
+                    | Command::Reset(_)
+                    | Command::AddRule { .. }
+                    | Command::RemoveRule(_)
+            ) {
+                self.watching.stop_awaiting();
+            }
             let decision = self.decision(now);
             let done = match added {
                 Some(rule) => Done::RuleAdded { rule, decision },
@@ -234,11 +246,11 @@ impl Inner {
                 self.facts.config_websites = config.websites;
                 self.loaded.config_night_shift = config.night_shift;
                 self.loaded.lengths = config.lengths;
-                let effects = self.apply_config_night_shift();
                 self.loaded.config_error = None;
                 self.loaded.config_found = config.found;
                 self.graduate(config.rules);
-                Ok(effects)
+                self.loaded.asked_from_config = Some(NightShiftConfig::default());
+                Ok(self.apply_config_night_shift())
             }
             Err(error) => {
                 tracing::warn!("keeping the rules loaded before: {error}");
@@ -266,33 +278,95 @@ impl Inner {
         }
     }
 
-    /// Writes the config's strength and schedule where they changed since last applied, once
-    /// Night Shift, and for the strength its value, is known (ADR-0014).
+    /// The strength as read back from macOS. After a write from the config, one a point off is
+    /// the config's too: macOS keeps a fraction, which needn't round to the same whole.
+    pub(crate) fn strength_reported(&mut self, value: u8) {
+        self.strength = Some(value);
+        if let Some(asked) = self
+            .loaded
+            .asked_from_config
+            .and_then(|asked| asked.strength)
+            && asked.abs_diff(value) <= 1
+        {
+            self.loaded.applied_from_config.strength = Some(asked);
+        }
+    }
+
+    /// Asks for the config's strength and schedule where they changed since last applied, once
+    /// the launch has come and Night Shift, and for the strength its value, is known. Each counts
+    /// as applied once macOS reports having it, and is asked for once until the next launch or
+    /// reload, so a write macOS refuses isn't repeated with every fact (ADR-0014).
     pub(crate) fn apply_config_night_shift(&mut self) -> Vec<Effect> {
         let mut effects = Vec::new();
-        if self.facts.night_shift == NightShift::Unavailable {
+        let Some(asked) = &mut self.loaded.asked_from_config else {
+            return effects;
+        };
+        if self.facts.night_shift == NightShift::Unavailable
+            || self.facts.session != Session::Active
+        {
             return effects;
         }
         let wanted = self.loaded.config_night_shift;
-        if wanted.strength != self.loaded.applied_from_config.strength && self.strength.is_some() {
-            if let Some(value) = wanted.strength {
-                tracing::info!("strength set to {value} from the config");
-                effects.push(Effect::SetStrength {
-                    value,
-                    commit: true,
-                });
-            }
-            self.loaded.applied_from_config.strength = wanted.strength;
+        let applied = &mut self.loaded.applied_from_config;
+        // An unusable config says nothing of what it sets, so it takes nothing out.
+        let usable = self.loaded.config_error.is_none();
+        if (usable || wanted.strength.is_some())
+            && self.strength.is_some()
+            && let Some(value) = to_ask(
+                wanted.strength,
+                self.strength,
+                &mut applied.strength,
+                &mut asked.strength,
+            )
+        {
+            tracing::info!("strength set to {value} from the config");
+            effects.push(Effect::SetStrength {
+                value,
+                commit: true,
+            });
         }
-        if wanted.schedule != self.loaded.applied_from_config.schedule {
-            if let Some(schedule) = wanted.schedule {
-                tracing::info!("schedule set from the config");
-                effects.push(Effect::SetSchedule { schedule });
-            }
-            self.loaded.applied_from_config.schedule = wanted.schedule;
+        // Set aside, sunset to sunrise is still the Mac's schedule, which macOS puts back.
+        let schedule = if self.setup.schedule_set_aside {
+            Some(Schedule::SunsetToSunrise)
+        } else {
+            self.facts.timeline.schedule.map(Schedule::from)
+        };
+        if (usable || wanted.schedule.is_some())
+            && let Some(schedule) = to_ask(
+                wanted.schedule,
+                schedule,
+                &mut applied.schedule,
+                &mut asked.schedule,
+            )
+        {
+            tracing::info!("schedule set from the config");
+            effects.push(Effect::SetSchedule { schedule });
         }
         effects
     }
+}
+
+/// The value to ask macOS for, if any, for one the config wants, beside the one macOS reported:
+/// records it as applied where macOS has it, else as asked for.
+fn to_ask<T: Copy + PartialEq>(
+    wanted: Option<T>,
+    reported: Option<T>,
+    applied: &mut Option<T>,
+    asked: &mut Option<T>,
+) -> Option<T> {
+    if wanted == *applied {
+        return None;
+    }
+    if wanted.is_none() || wanted == reported {
+        *applied = wanted;
+        return None;
+    }
+    if wanted == *asked {
+        return None;
+    }
+    *applied = None;
+    *asked = wanted;
+    wanted
 }
 
 /// A refusal as the log may name it: never the app, domain or path it carries (ADR-0009).

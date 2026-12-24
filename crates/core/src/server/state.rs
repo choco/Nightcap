@@ -43,6 +43,8 @@ pub(crate) struct Facts {
     pub(crate) night_shift: NightShift,
     /// The write CoreBrightness last marked, while it stands (ADR-0004).
     pub(crate) written_at: Option<Timestamp>,
+    /// What Nightcap last asked the shell to write, until a status report.
+    pub(crate) on_its_way: Option<OnOff>,
     /// Where the last run left Night Shift, which the first status report shows: not an outside
     /// change (ADR-0008).
     pub(crate) left_by_last_run: Option<OnOff>,
@@ -98,29 +100,45 @@ impl Inner {
         self.rules.decide(&self.facts.world(now))
     }
 
+    /// Where Night Shift is left if Nightcap stops now, and the schedule transition that ends
+    /// that: as last asked of the shell, since the state is saved before the shell writes, else
+    /// as last reported. What's wanted but not written is no part of it, or the next run would
+    /// take Nightcap's own force for an outside change (ADR-0008). It stands as saved while
+    /// nothing is reported or written: before the first status report, and until the first one
+    /// after another user was in front.
+    fn left(&self) -> (Option<OnOff>, Option<Timestamp>) {
+        let facts = &self.facts;
+        if facts.night_shift == NightShift::Unavailable || facts.session != Session::Active {
+            return (self.saved.night_shift, self.saved.until);
+        }
+        let observed = OnOff::from(facts.night_shift == NightShift::On);
+        (
+            Some(facts.on_its_way.unwrap_or(observed)),
+            facts.timeline.next_transition(facts.applied_until),
+        )
+    }
+
     /// Mid-trial, the state the trial's end would leave, with Night Shift as the trial holds it:
     /// a run after a crash finds it there, as the last run left it, and puts it back (ADR-0016).
-    fn persisted(&self, now: Timestamp) -> Persisted {
+    fn persisted(&self) -> Persisted {
         let (rules, linked) = self.rules.kept();
+        let (night_shift, until) = self.left();
         Persisted {
             rules,
             linked,
             websites: self.facts.websites,
             notifications_wanted: self.setup.notifications_wanted,
             open_at_login: self.setup.open_at_login,
-            night_shift: self.decision(now).state,
-            until: self
-                .facts
-                .timeline
-                .next_transition(self.facts.applied_until),
+            night_shift,
+            until,
             applied_from_config: self.loaded.applied_from_config,
             schedule_off_accepted: self.setup.schedule_off_accepted,
         }
     }
 
     /// Writes `state.json` whenever what it holds changes, so a crash loses nothing (ADR-0008).
-    pub(crate) fn save(&mut self, now: Timestamp) {
-        let persisted = self.persisted(now);
+    pub(crate) fn save(&mut self) {
+        let persisted = self.persisted();
         if persisted == self.saved {
             return;
         }
@@ -142,7 +160,13 @@ pub(crate) struct Loaded {
     /// 2 hours.
     pub(crate) lengths: Vec<SignedDuration>,
     pub(crate) config_night_shift: NightShiftConfig,
+    /// The config's values as macOS last reported having them: None too while another is asked
+    /// for.
     pub(crate) applied_from_config: NightShiftConfig,
+    /// What's been asked of the shell for the config's values since the launch or the last
+    /// reload, each once, so a refused write isn't asked again with every fact. None until the
+    /// launch, before which nothing is asked.
+    pub(crate) asked_from_config: Option<NightShiftConfig>,
     /// Why `rules.toml` can't be used; while set, ad-hoc rules are off and the file is left be.
     pub(crate) ad_hoc_error: Option<Unusable>,
 }

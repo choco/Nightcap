@@ -21,7 +21,8 @@ The shell's browser watcher runs on its own thread with its own run loop:
 - it attaches an Accessibility observer to a browser when the core starts watching it, and removes the observer when the core stops;
 - on focus and title changes, it reads the loaded document's URL from the browser's web area, with a short timeout per element. The address bar's text is never read, since it changes with every keystroke while the user types;
 - each result is tagged with the generation it was watched under, then hopped to the main thread;
-- the core drops results from older generations, and keeps the previous state while a read is in flight. If a read times out, only app rules apply.
+- the core drops results from older generations, and keeps the previous state while a read is in flight. If a read times out, only app rules apply;
+- a command that changes a rule, such as the switch, a temporary rule or a reset, ends the wait for that watch's first read. The wait only keeps an app switch from flashing Night Shift, and a user who just asked for a change expects it at once. It ends rather than being passed over once, because a write is asked again with each input until the status shows it (ADR-0004). The next watch waits for its own first read.
 
 The browser list holds the browsers that keep the page's URL on the first element under the focused window carrying one, links aside: Safari, Safari Technology Preview, Orion, Chrome, Edge, Brave, Arc, Dia, Firefox and Zen. One search serves them all. Firefox and Zen build their tree only once a client asks for the app's role, so the watcher asks for it whenever it starts watching a browser, and reads again, for up to two seconds, while it finds no page. Opera and Vivaldi aren't on the list: Opera shows Accessibility no page at all, and Vivaldi shows the address only in its address bar. Neither takes `AXManualAccessibility`, the switch some Chromium browsers have for it.
 
