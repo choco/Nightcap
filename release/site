@@ -8,7 +8,7 @@ set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 repo="${GITHUB_REPOSITORY:-choco/Nightcap}"
 
-tag="$(gh release list --repo "$repo" --limit 1 --json tagName --jq '.[].tagName')"
+tag="$("$root/release/newest")"
 if [[ -n "$tag" ]]; then
   assets="$(gh release view "$tag" --repo "$repo" --json assets)"
   # The site's download buttons, as it's built: the DMG, or the zip of a release that has none.
@@ -19,9 +19,5 @@ if [[ -n "$tag" ]]; then
 fi
 "$root/scripts/build-site"
 if [[ -n "$tag" ]]; then
-  if jq -e 'any(.assets[]; .name == "appcast.xml")' <<<"$assets" >/dev/null; then
-    gh release download "$tag" --repo "$repo" --pattern appcast.xml --dir "$root/build/site"
-  else
-    echo "::notice::the newest release predates Sparkle and has no appcast.xml"
-  fi
+  gh release download "$tag" --repo "$repo" --pattern appcast.xml --dir "$root/build/site"
 fi

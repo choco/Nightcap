@@ -56,12 +56,13 @@ jobs:
         run: release/notarize build/xcode/Release/Nightcap.app
       - run: release/verify build/xcode/Release/Nightcap.app
       - run: release/package build/xcode/Release/Nightcap.app build/dist
-      # dmgbuild comes from the flake's dmg shell, at the dev shell's version.
-      - run: nix develop .#dmg --command release/dmg build/xcode/Release/Nightcap.app build/dist
-      - name: Sign the update and write the appcast
+      # dmgbuild, gh, jq and OpenSSL come from the flake's release shell, at the dev shell's versions.
+      - run: nix develop .#release --command release/dmg build/xcode/Release/Nightcap.app build/dist
+      - name: Sign the update, check installs would take it, and write the appcast
         env:
+          GH_TOKEN: ${{ github.token }}
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-        run: release/appcast build/xcode/Release/Nightcap.app build/dist
+        run: nix develop .#release --command release/appcast build/xcode/Release/Nightcap.app build/dist
       - name: Delete the signing keychain
         if: always() && env.SIGNING_KEYCHAIN != ''
         run: security delete-keychain "$SIGNING_KEYCHAIN"

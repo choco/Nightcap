@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Prints the tag of the published release with the highest version, the one installs are offered
+# (ADR-0011), or nothing when there is none. Drafts and prereleases don't count, and neither does
+# the tag given to leave out. Needs GH_TOKEN or gh's login.
+# Usage: release/newest [<tag to leave out>]
+set -euo pipefail
+
+repo="${GITHUB_REPOSITORY:-choco/Nightcap}"
+
+# gh lists releases by when they were created, 30 of them unless told otherwise.
+gh release list --repo "$repo" --exclude-drafts --exclude-pre-releases --limit 1000 --json tagName \
+  | jq -r --arg except "${1:-}" '
+    [.[].tagName | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$") and . != $except)]
+    | max_by(ltrimstr("v") | split(".") | map(tonumber)) // empty'

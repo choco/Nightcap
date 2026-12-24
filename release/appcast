@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Signs the packaged zip for Sparkle and writes the appcast beside it: one item, the release
-# being published with its notes from CHANGELOG.md, which is all Sparkle reads (ADR-0011). The
-# EdDSA key comes from $SPARKLE_PRIVATE_KEY, or else from the login keychain.
+# being published with its notes from CHANGELOG.md, which is all Sparkle reads (ADR-0011). Fails
+# if installs would never be offered the update, because its build number isn't above the newest
+# release's, or would refuse it, because its signature doesn't verify against the app's public key.
+# The EdDSA key comes from $SPARKLE_PRIVATE_KEY, or else from the login keychain. Needs GH_TOKEN
+# or gh's login, and OpenSSL 3, which the flake has and macOS doesn't.
 # Usage: release/appcast <Nightcap.app> <out-dir>
 set -euo pipefail
 
@@ -22,12 +25,35 @@ zip="Nightcap-$version.zip"
 notes="$("$root/scripts/release-notes" "$version")"
 
 [[ -x "$sign_update" ]] || { echo "error: $sign_update is missing; run build-app first" >&2; exit 1; }
+[[ "$(openssl version)" == "OpenSSL "[3-9]* ]] || { echo "error: needs OpenSSL 3; run it in nix develop" >&2; exit 1; }
+
+# This version's own release is left out, so a re-run of its tag compares as the first run did.
+newest="$("$root/release/newest" "v$version")"
+if [[ -n "$newest" ]]; then
+  newest_build="$(gh release download "$newest" --repo "$repo" --pattern appcast.xml --output - \
+    | xmllint --xpath 'string(//item/*[local-name()="version"])' -)"
+  if ! [[ "$build" =~ ^[0-9]+$ && "$newest_build" =~ ^[0-9]+$ && "$build" -gt "$newest_build" ]]; then
+    echo "error: CFBundleVersion is '$build', which isn't above $newest's '$newest_build'" >&2
+    exit 1
+  fi
+fi
 
 # Prints: sparkle:edSignature="…" length="…"
 if [[ -n "${SPARKLE_PRIVATE_KEY:-}" ]]; then
   enclosure="$(printf '%s' "$SPARKLE_PRIVATE_KEY" | "$sign_update" --ed-key-file - "$out/$zip")"
 else
   enclosure="$("$sign_update" --account nightcap "$out/$zip")"
+fi
+
+# OpenSSL checks the signature, because sign_update --verify takes the public key from the private
+# one and so accepts any key's. An Ed25519 public key in PEM is a fixed header, then the key's 32
+# bytes (RFC 8410).
+signature="$(sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' <<<"$enclosure")"
+public_key="$(plist SUPublicEDKey)"
+if ! openssl pkeyutl -verify -rawin -in "$out/$zip" -sigfile <(base64 --decode <<<"$signature") \
+  -pubin -inkey <(printf '%s\n' '-----BEGIN PUBLIC KEY-----' "MCowBQYDK2VwAyEA$public_key" '-----END PUBLIC KEY-----'); then
+  echo "error: the signature of $zip doesn't verify against the app's SUPublicEDKey" >&2
+  exit 1
 fi
 
 cat > "$out/appcast.xml" <<EOF

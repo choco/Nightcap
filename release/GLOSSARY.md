@@ -11,7 +11,7 @@ The Developer ID Application certificate Apple issues to the project's team, whi
 The rule macOS uses to recognise the app across updates: the bundle ID plus the team its certificate was issued to. Every grant is tied to it.
 
 **Release gate**:
-The checks a signed app must pass before it's published: it satisfies the signing requirement exactly, Gatekeeper accepts it as notarized, it links only allowed libraries, and it can accept updates.
+The checks a signed app must pass before it's published: it satisfies the signing requirement exactly, Gatekeeper accepts it as notarized, it links only allowed libraries, and installs would be offered it and accept it as an update.
 _Avoid_: verification gate
 
 **Release**:

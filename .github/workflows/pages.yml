@@ -3,7 +3,7 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: ["site/**", "design/**", "app/icons/AppIcon.svg", "CHANGELOG.md", "scripts/build-site", "release/site", ".github/workflows/pages.yml"]
+    paths: ["site/**", "design/**", "app/icons/AppIcon.svg", "CHANGELOG.md", "scripts/build-site", "release/site", "release/newest", ".github/workflows/pages.yml"]
   workflow_call:
   workflow_dispatch:
 
@@ -29,7 +29,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          released="$(gh release list --repo "$GITHUB_REPOSITORY" --json tagName --jq '.[].tagName')"
+          released="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1000 \
+            --json tagName --jq '.[].tagName')"
           if ! grep -qx "v$(scripts/version)" <<<"$released"; then
             echo "::notice::v$(scripts/version) isn't released yet, so its release deploys the site"
             echo "release=true" >> "$GITHUB_OUTPUT"

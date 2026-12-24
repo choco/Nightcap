@@ -54,10 +54,15 @@
               pkgs.zizmor
             ];
           };
-          # dmgbuild, for CI's release job, which builds the DMG on the macOS runner. It builds
-          # the image with hdiutil, so nixpkgs offers it on macOS alone.
-          dmg = pkgs.mkShellNoCC {
-            packages = [ pkgs.python3Packages.dmgbuild ];
+          # What CI's release job builds the DMG and checks the update with, on the macOS runner.
+          # dmgbuild builds the image with hdiutil, so nixpkgs offers it on macOS alone.
+          release = pkgs.mkShellNoCC {
+            packages = [
+              pkgs.gh
+              pkgs.jq
+              pkgs.openssl
+              pkgs.python3Packages.dmgbuild
+            ];
           };
           isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
         in
@@ -68,7 +73,7 @@
               lint
               audit
             ]
-            ++ pkgs.lib.optionals isDarwin [ dmg ];
+            ++ pkgs.lib.optionals isDarwin [ release ];
             packages = [
               (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml)
               pkgs.librsvg
@@ -88,7 +93,7 @@
             '';
           };
         }
-        // pkgs.lib.optionalAttrs isDarwin { inherit dmg; }
+        // pkgs.lib.optionalAttrs isDarwin { inherit release; }
       );
     };
 }

@@ -16,7 +16,8 @@ The project's site is the repo's GitHub Pages site, at the custom domain `nightc
 Sparkle is set up like this:
 
 - Updates are verified with an EdDSA key. The public key is `SUPublicEDKey` in Info.plist; the private key is a secret in the `release` environment, used by CI's `sign_update`.
-- Every release publishes `appcast.xml` as an asset, and the site's deploy workflow copies the newest one to `https://nightcap.choco.me/appcast.xml`, the `SUFeedURL`. The release asset stays the single source, so nothing commits the feed.
+- Every release publishes `appcast.xml` as an asset, and the site's deploy workflow copies the one of the highest version, drafts and prereleases aside, to `https://nightcap.choco.me/appcast.xml`, the `SUFeedURL`. The release asset stays the single source, so nothing commits the feed.
+- The release gate checks, before anything is published, that installs would be offered the update and accept it: the built app carries the feed address above, its `CFBundleVersion` is above that of the published release with the highest version, read from that release's appcast, and the update's signature verifies against the app's own `SUPublicEDKey`. OpenSSL checks the signature, because `sign_update --verify` takes the public key from the private one, so it would pass a wrong key. If GitHub can't be reached, the release fails.
 - Nightcap checks daily, downloads automatically, and installs when it quits, at logout or restart. `nightcap update` starts Sparkle's own check, whose window installs at once; in a managed install it fails, pointing at the installer.
 - An update keeps the signing requirement, so the grants survive.
 - Hardened runtime stays on, with library validation (ADR-0003). Sparkle's helpers are signed inside-out with Nightcap's certificate, and the release gate allows `@rpath/Sparkle.framework` as the only non-system library.

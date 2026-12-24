@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # The release gate: fails unless the app satisfies the committed signing requirement,
 # its designated requirement matches it exactly, it carries a notarization ticket that
-# Gatekeeper accepts (ADR-0003), and its executables link only system libraries and the
-# embedded Sparkle (ADR-0011). Usage: release/verify <Nightcap.app>
+# Gatekeeper accepts (ADR-0003), a release carries the public key and the feed address that
+# updates need, and its executables link only system libraries and the embedded Sparkle
+# (ADR-0011). Usage: release/verify <Nightcap.app>
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel)"
 app="$1"
 expected="$(cat "$root/release/signing-requirement.txt")"
+# Where the site serves the appcast. An install with a wrong address never updates again.
+expected_feed="https://nightcap.choco.me/appcast.xml"
 
 /usr/bin/codesign --verify --strict --deep --test-requirement="=$expected" "$app"
 
@@ -30,6 +33,11 @@ bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Conten
 public_key="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$app/Contents/Info.plist" 2>/dev/null || true)"
 if [[ "$bundle_id" != *.dev && -z "$public_key" ]]; then
   echo "error: Info.plist has no SUPublicEDKey; run the update signing setup first" >&2
+  exit 1
+fi
+feed="$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$app/Contents/Info.plist" 2>/dev/null || true)"
+if [[ "$bundle_id" != *.dev && "$feed" != "$expected_feed" ]]; then
+  echo "error: SUFeedURL is '$feed', expected '$expected_feed'" >&2
   exit 1
 fi
 
