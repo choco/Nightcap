@@ -69,6 +69,28 @@ fn a_self_managed_release_starts_its_updater_at_launch_and_registers_nothing() {
     assert_eq!(launch(&staged).effects, vec![Effect::StartUpdater]);
 }
 
+/// `state.json` as a managed install leaves it, whose user was never asked about opening at login.
+const MANAGED_STATE: &str = r#"{ "version": 2, "websites": true, "open_at_login": false }"#;
+
+#[test]
+fn a_managed_installs_state_opens_nothing_at_login_in_a_self_managed_install() {
+    let staged = Scenario {
+        state: Some(MANAGED_STATE.to_owned()),
+        ..noon().installed(Install::SelfManaged)
+    }
+    .stage()
+    .unwrap();
+
+    assert_eq!(launch(&staged).effects, vec![Effect::StartUpdater]);
+    let outcome = staged.report(login_item(LoginItem::NotRegistered));
+
+    assert_eq!(outcome.effects, Vec::new());
+    assert_eq!(
+        found(&staged, CheckKind::OpenAtLogin),
+        opening(OpenAtLoginDetail::Off, CheckState::Off)
+    );
+}
+
 #[test]
 fn a_managed_install_leaves_starting_at_login_to_its_installer() {
     let staged = noon()
@@ -93,15 +115,15 @@ fn a_dev_build_never_registers_a_login_item() {
 fn only_an_install_that_updates_itself_opens_itself_at_login() {
     let managed = Install::NotSelfManaged(NotSelfManaged::ManagedInstall);
     let dev = Install::NotSelfManaged(NotSelfManaged::DevBuild);
-    for (bundle_id, bundle_writable, install) in [
-        ("io.github.choco.nightcap", true, Install::SelfManaged),
-        ("io.github.choco.nightcap", false, managed),
-        ("io.github.choco.nightcap.dev", true, dev),
-        ("io.github.choco.nightcap.dev", false, managed),
+    for (bundle_id, managed_bundle, install) in [
+        ("io.github.choco.nightcap", false, Install::SelfManaged),
+        ("io.github.choco.nightcap", true, managed),
+        ("io.github.choco.nightcap.dev", false, dev),
+        ("io.github.choco.nightcap.dev", true, managed),
     ] {
         let staged = Scenario {
             bundle_id: bundle_id.to_owned(),
-            bundle_writable,
+            managed: managed_bundle,
             ..noon()
         }
         .stage()
@@ -111,7 +133,7 @@ fn only_an_install_that_updates_itself_opens_itself_at_login() {
         let (_, update) = send(&staged, Command::CheckForUpdates);
         let (_, login) = send(&staged, Command::OpenAtLogin(OnOff::On));
 
-        let case = format!("{bundle_id}, writable: {bundle_writable}");
+        let case = format!("{bundle_id}, managed: {managed_bundle}");
         let manages_itself = install == Install::SelfManaged;
         assert_eq!(staged.core().snapshot().about().install, install, "{case}");
         assert_eq!(matches!(update, Response::Ok(_)), manages_itself, "{case}");

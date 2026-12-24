@@ -29,7 +29,7 @@ private let nightShiftReported: [Step] = [reported(false, .off), .fact(.strength
 private func launch(config: String? = nil, selfManaged: Bool = false, reported: Bool = true) throws -> Snapshot {
     try Core.staged(
         scenario: Scenario(
-            now: at("2026-10-16T12:00:00+02:00"), bundleWritable: selfManaged, config: config,
+            now: at("2026-10-16T12:00:00+02:00"), managed: !selfManaged, config: config,
             steps: (reported ? nightShiftReported : []) + [.fact(.launched)])
     ).snapshot()
 }

@@ -17,13 +17,13 @@ private final class Sent {
 /// Accessibility as allowed for `browsers` and of notifications as `notifications`, with `config` as its
 /// config and `rules` as its ad-hoc rules file, then `after`.
 private func core(
-    schedule: Schedule = .off, bundleId: String = "io.github.choco.nightcap", bundleWritable: Bool = true,
+    schedule: Schedule = .off, bundleId: String = "io.github.choco.nightcap", managed: Bool = false,
     config: String? = nil, rules: String? = nil, browsers: AllowedBrowsers = .allApps,
     notifications: NotificationPermission = .notRequested, after: [Step] = []
 ) throws -> Core {
     try Core.staged(
         scenario: Scenario(
-            now: Date(), bundleId: bundleId, bundleWritable: bundleWritable, config: config, rules: rules,
+            now: Date(), bundleId: bundleId, managed: managed, config: config, rules: rules,
             steps: [
                 reported(false, schedule),
                 .fact(.strengthChanged(value: 60)),
@@ -108,7 +108,7 @@ struct OnboardingFlowTests {
 
     @Test func onlyAnInstallThatOpensItselfAtLoginAsksToOpenAtLogin() throws {
         #expect(setup(try core()).opensAtLogin == false)
-        #expect(setup(try core(bundleWritable: false)).opensAtLogin == nil)
+        #expect(setup(try core(managed: true)).opensAtLogin == nil)
         #expect(setup(try core(bundleId: "io.github.choco.nightcap.dev")).opensAtLogin == nil)
     }
 
@@ -148,7 +148,7 @@ struct OnboardingFlowTests {
     }
 
     @Test func aManagedInstallWithNotificationsAllowedHasNoLastThings() throws {
-        let flow = onboarding(try core(bundleWritable: false, notifications: .granted))
+        let flow = onboarding(try core(managed: true, notifications: .granted))
 
         #expect(flow.steps == [.strength, .schedule, .apps, .websites, .ready])
     }
@@ -357,7 +357,7 @@ struct OnboardingFlowTests {
 
     /// The flow reads notifications from the snapshot the redraw hands it.
     @Test func allowingNotificationsWhereThereIsNoLoginItemMovesOnToReady() throws {
-        let staged = try core(bundleWritable: false)
+        let staged = try core(managed: true)
         let flow = onboarding(staged)
         flow.go(to: try #require(flow.steps.firstIndex(of: .lastThings)))
         #expect(flow.step == .lastThings)

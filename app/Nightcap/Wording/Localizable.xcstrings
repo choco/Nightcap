@@ -442,7 +442,7 @@
     "Check websites" : {
 
     },
-    "Checks for updates once a day and installs them when you quit." : {
+    "Checks for updates once a day and installs them when you quit, or asks an administrator." : {
 
     },
     "Choose" : {

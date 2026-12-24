@@ -5,6 +5,7 @@ uniffi::setup_scaffolding!();
 mod clock;
 mod domain;
 mod ffi;
+mod install;
 mod ipc;
 mod lock;
 mod logging;
@@ -35,13 +36,14 @@ use std::sync::{Arc, mpsc};
 use nightcap_protocol::{Command, IoFailure, PathError};
 
 use clock::{Clock, SystemClock};
+use install::{install_of, is_managed};
 use ipc::Socket;
 use server::mailbox::{Mail, Mailbox};
 #[cfg(any(test, debug_assertions))]
 use server::react::react;
 use server::react::{Input, ReplyTo};
 use server::snapshot::Published;
-use server::start::{Setup, install_of, instance_of, zone_of};
+use server::start::{Setup, instance_of, zone_of};
 use server::state::Inner;
 use storage::file::{Disk, Paths};
 
@@ -73,14 +75,14 @@ impl fmt::Debug for Core {
 impl Core {
     /// Starts the core for the app with this bundle ID, which picks the instance: its
     /// subsystem for logging and its socket. Fails if that instance is already running.
-    /// `bundle_writable` says whether the user can replace the app bundle, which makes a
-    /// release a self-managed install. `time_zone` is the system's IANA time zone ID. `listener` hears
+    /// `bundle_path` is where the app bundle is, which tells the kind of install (ADR-0011).
+    /// `time_zone` is the system's IANA time zone ID. `listener` hears
     /// the outcome of every fact and command, with the snapshot its input left, on the core's
     /// thread.
     #[uniffi::constructor]
     pub fn start(
         bundle_id: String,
-        bundle_writable: bool,
+        bundle_path: String,
         time_zone: String,
         listener: Arc<dyn Listener>,
     ) -> Result<Arc<Self>, CoreError> {
@@ -89,7 +91,7 @@ impl Core {
         let path = instance.socket_path()?;
         let files = Disk(Paths::xdg(instance)?);
         let zone = zone_of(&time_zone)?;
-        let install = install_of(instance, bundle_writable);
+        let install = install_of(instance, is_managed(&bundle_path)?);
         // Before any file is read, so a second instance stops here.
         let socket = ipc::bind(&path)?;
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
@@ -212,6 +214,9 @@ pub enum CoreError {
     /// macOS refused the socket, or its folder, at `path`.
     #[error("couldn't take {path}: {failure:?}")]
     Io { failure: IoFailure, path: String },
+    /// macOS couldn't follow the app bundle's path, or look beside it.
+    #[error("couldn't tell how {path} was installed: {failure:?}")]
+    Bundle { failure: IoFailure, path: String },
     /// One of the core's threads couldn't start.
     #[error("couldn't start a thread: {failure:?}")]
     Thread { failure: IoFailure },

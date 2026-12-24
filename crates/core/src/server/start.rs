@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use jiff::tz::TimeZone;
-use nightcap_protocol::{Install, Instance, NightShift, NotSelfManaged};
+use nightcap_protocol::{Install, Instance, NightShift};
 
 use crate::clock::Clock;
 use crate::rules::{Context, Rules};
@@ -115,16 +115,6 @@ pub(crate) fn instance_of(bundle_id: &str) -> Result<Instance, CoreError> {
     Instance::from_bundle_id(bundle_id).ok_or_else(|| CoreError::UnknownBundleId {
         bundle_id: bundle_id.to_owned(),
     })
-}
-
-/// The install an instance's bundle makes (ADR-0011): a release the user can replace is
-/// self-managed, and any bundle the user can't replace a managed install, a dev build's too.
-pub(crate) fn install_of(instance: Instance, bundle_writable: bool) -> Install {
-    match (instance, bundle_writable) {
-        (Instance::Release, true) => Install::SelfManaged,
-        (_, false) => Install::NotSelfManaged(NotSelfManaged::ManagedInstall),
-        (Instance::Dev, true) => Install::NotSelfManaged(NotSelfManaged::DevBuild),
-    }
 }
 
 /// The system's time zone, by its IANA ID.

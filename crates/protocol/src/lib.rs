@@ -1208,8 +1208,8 @@ impl fmt::Display for TimeOfDay {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum Install {
-    /// A release the user can replace, which updates itself and opens itself at login if the
-    /// user wants.
+    /// A release no installer manages, which updates itself and opens itself at login if the user
+    /// wants.
     SelfManaged,
     NotSelfManaged(NotSelfManaged),
 }
@@ -1326,10 +1326,11 @@ pub enum Refusal {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum NotSelfManaged {
-    /// A dev build the user can replace, which would shadow the installed app: it's rebuilt,
+    /// A dev build no installer manages, which would shadow the installed app: it's rebuilt,
     /// and started by hand.
     DevBuild,
-    /// A managed install, which the user can't replace: its installer updates and starts it.
+    /// A managed install, in a package manager's folder or marked by its installer, which updates
+    /// and starts it.
     ManagedInstall,
 }
 

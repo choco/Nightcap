@@ -58,7 +58,7 @@ extension Wording {
     /// How this install updates: by itself, or from its installer (ADR-0011).
     func updates(byItself: Bool) -> String {
         byItself
-            ? text("Checks for updates once a day and installs them when you quit.")
+            ? text("Checks for updates once a day and installs them when you quit, or asks an administrator.")
             : text("Updates come from your installer.")
     }
 

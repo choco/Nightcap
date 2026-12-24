@@ -37,7 +37,7 @@ enum SnapshotRenderer {
         // reload keeps them, beside the check that says why.
         let settingsCore = try! Core.staged(
             scenario: Scenario(
-                now: today(21, 0), timeZone: TimeZone.current.identifier, bundleWritable: true, config: rules,
+                now: today(21, 0), timeZone: TimeZone.current.identifier, managed: false, config: rules,
                 steps: [
                     .fact(
                         .statusChanged(
@@ -82,7 +82,7 @@ enum SnapshotRenderer {
         let steps = { (schedule: Schedule) in
             let core = try! Core.staged(
                 scenario: Scenario(
-                    now: evening, timeZone: TimeZone.current.identifier, bundleWritable: true,
+                    now: evening, timeZone: TimeZone.current.identifier, managed: false,
                     config: "[rules.off]\napp = [\"com.apple.Photos\"]",
                     steps: [
                         .fact(

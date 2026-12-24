@@ -25,10 +25,13 @@ _Avoid_: release log
 What puts a release on a Mac, such as the Nix package or the brew cask. A managed install's installer also starts and updates it.
 
 **Managed install**:
-An install whose bundle the user can't write, such as one in the Nix store. Its installer owns updates and starting at login.
+An install whose bundle an installer keeps up to date: it lies in a package manager's folder, such as the Nix store, or beside the managed marker. Its installer owns updates and starting at login.
+
+**Managed marker**:
+The empty file `.nightcap-managed`, which an installer puts beside the bundle to make a managed install anywhere else.
 
 **Self-managed install**:
-An install that updates itself, and opens at login if the user chooses, such as one from brew or a manual drag-install.
+Any other release's install: it updates itself, and opens at login if the user chooses, such as one from brew or a manual drag-install, whether or not the user can write its folder.
 
 **Appcast**:
 The feed published with every release that tells self-managed installs which release is newest.

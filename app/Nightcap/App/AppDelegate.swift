@@ -54,10 +54,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let inbox = Inbox()
         let core: Core
         do {
-            let bundleFolder = Bundle.main.bundleURL.deletingLastPathComponent().path
             core = try Core.start(
                 bundleId: Bundle.main.bundleIdentifier!,
-                bundleWritable: FileManager.default.isWritableFile(atPath: bundleFolder),
+                bundlePath: Bundle.main.bundlePath,
                 timeZone: TimeZone.current.identifier,
                 listener: inbox)
         } catch CoreError.AlreadyRunning(let path) {

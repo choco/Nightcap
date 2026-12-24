@@ -15,8 +15,24 @@ Every release on GitHub carries four files:
 
 1. **Install the bundle byte for byte.** Unzip it with `ditto -x -k` or anything that keeps symlinks, and change nothing inside it: no re-signing, no patching, no fixups (in Nix, `dontFixup = true`). Every permission the user grants is tied to the bundle's signature, so a modified bundle loses Accessibility and notifications.
 2. **Decide who owns updates.**
-   - If your installer updates Nightcap, keep the bundle's folder read-only to the user, as the Nix store is. Nightcap then sees a *managed install*: it never updates itself and never adds a login item, and `nightcap update` refuses, pointing at you.
-   - If the folder is writable, as `/Applications` is, Nightcap is *self-managed*. It checks the appcast once a day, downloads updates in the background, and installs them when it quits. It opens at login if the user chooses it, in onboarding or in Settings.
+   - If your installer updates Nightcap, make it a *managed install*: it never updates itself and never adds a login item, and `nightcap update` refuses, pointing at you. Nightcap is one when its bundle, once symlinks are followed, lies in one of these folders:
+     - `/nix/store`
+     - `/Applications/Nix Apps`, where nix-darwin copies apps
+     - `Applications/Home Manager Apps` in the user's home, where home-manager copies or links them
+     - `/Applications/MacPorts`
+
+     Anywhere else, another folder set in home-manager's `targets.darwin.copyApps.directory` included, put an empty file named `.nightcap-managed` beside the bundle, never inside it, which would break its signature:
+
+     ```sh
+     touch /opt/example/.nightcap-managed   # beside /opt/example/Nightcap.app
+     ```
+
+     Nightcap looks for it when it starts, beside the bundle itself, not beside a symlink to it. Create it before the first launch, put it back if an upgrade clears the folder, as home-manager's copying does, and remove it with the app: it speaks for any Nightcap in that folder.
+   - Everywhere else Nightcap is *self-managed*, as in `/Applications`, where a drag-install or a Homebrew cask puts it. It checks the appcast once a day, downloads updates in the background, and installs them when it quits. Where the user can't write the bundle or its folder, as with a standard account and `/Applications`, it shows each update in a window instead, and macOS asks for an administrator's password to install it. It opens at login if the user chooses it, in onboarding or in Settings. A cask should declare `auto_updates true`, so `brew upgrade` leaves it alone.
+
+   **A read-only folder doesn't make a managed install.** Up to 1.2.4 it did. If your installer relies on that outside the folders above, add `.nightcap-managed` in the same change that brings a later version. Without it, Nightcap checks for updates and offers them to the user, though none installs without an administrator's password.
+
+   A copy opened from the disk image, or one macOS runs from a temporary read-only place because it was opened where it was downloaded, is self-managed but can't update: `nightcap update` and Settings' "Check for Updates…" say to move it to Applications.
 3. **Start it.** A managed install starts `Contents/MacOS/Nightcap` from a LaunchAgent, pointing straight at the installed path, with `KeepAlive` so launchd restarts it. A self-managed install opens itself at login if the user chose that.
 4. **Put the CLI on `PATH`.** It's `Contents/Helpers/nightcap`; link it, don't copy it. `Contents/Helpers` also holds `Tour Sample.app`, which the in-app tour opens; leave it where it is.
 
@@ -180,4 +196,4 @@ A rule has:
 
 ## Uninstalling
 
-Quit Nightcap (`launchctl bootout` the LaunchAgent, or quit it from Activity Monitor), then remove the app and the CLI link. Remove the three XDG folders above, `~/Library/Application Support/Nightcap` and `~/Library/Caches/io.github.choco.nightcap`, where the sites' icons are kept, to forget everything.
+Quit Nightcap (`launchctl bootout` the LaunchAgent, or quit it from Activity Monitor), then remove the app, a `.nightcap-managed` beside it and the CLI link. Remove the three XDG folders above, `~/Library/Application Support/Nightcap` and `~/Library/Caches/io.github.choco.nightcap`, where the sites' icons are kept, to forget everything.

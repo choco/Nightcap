@@ -254,7 +254,7 @@ struct SettingsTests {
 
         let dev = try Core.staged(
             scenario: Scenario(
-                now: at("2026-10-16T12:00:00+02:00"), bundleId: "io.github.choco.nightcap.dev", bundleWritable: true,
+                now: at("2026-10-16T12:00:00+02:00"), bundleId: "io.github.choco.nightcap.dev", managed: false,
                 steps: [.fact(.loginItemChanged(item: .notRegistered))]))
         #expect(settings(dev).openAtLogin == nil)
     }

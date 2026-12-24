@@ -13,7 +13,7 @@ func atNoon(config: String? = nil, rules: String? = nil, _ steps: Step...) throw
 func selfManaged(_ item: LoginItem, _ steps: Step...) throws -> Core {
     try Core.staged(
         scenario: Scenario(
-            now: at("2026-10-16T12:00:00+02:00"), bundleWritable: true,
+            now: at("2026-10-16T12:00:00+02:00"), managed: false,
             steps: [.fact(.loginItemChanged(item: item))] + steps))
 }
 

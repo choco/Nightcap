@@ -14,10 +14,11 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::clock::{Clock, ManualClock};
+use crate::install::install_of;
 use crate::lock::lock;
 use crate::server::react::{Input, ReplyTo, react};
 use crate::server::snapshot::{Published, Snapshot};
-use crate::server::start::{Setup, install_of, instance_of, zone_of};
+use crate::server::start::{Setup, instance_of, zone_of};
 use crate::server::state::Inner;
 use crate::storage::file::{File, Memory, Paths};
 use crate::{AppCommand, Cause, Core, Fact, Outcome, Replied, Reply, Runs};
@@ -34,10 +35,9 @@ pub struct Scenario {
     /// The app's bundle ID, which picks the instance.
     #[uniffi(default = "io.github.choco.nightcap")]
     pub bundle_id: String,
-    /// Whether the user can replace the app bundle, which makes a release a self-managed
-    /// install.
-    #[uniffi(default = false)]
-    pub bundle_writable: bool,
+    /// Whether an installer manages the app bundle, which makes it a managed install.
+    #[uniffi(default = true)]
+    pub managed: bool,
     /// `config.toml`, or None for no such file.
     #[uniffi(default = None)]
     pub config: Option<String>,
@@ -110,7 +110,7 @@ impl Scenario {
             now,
             time_zone: "Europe/Zurich".to_owned(),
             bundle_id: "io.github.choco.nightcap".to_owned(),
-            bundle_writable: false,
+            managed: true,
             config: None,
             rules: None,
             state: None,
@@ -118,21 +118,21 @@ impl Scenario {
         }
     }
 
-    /// The scenario run as this kind of install: a release or a dev build, from a bundle only a
-    /// managed install's user can't replace.
+    /// The scenario run as this kind of install: a release or a dev build, whose bundle an
+    /// installer manages in a managed install alone.
     pub fn installed(self, install: Install) -> Self {
-        let (bundle_id, bundle_writable) = match install {
-            Install::SelfManaged => ("io.github.choco.nightcap", true),
+        let (bundle_id, managed) = match install {
+            Install::SelfManaged => ("io.github.choco.nightcap", false),
             Install::NotSelfManaged(NotSelfManaged::ManagedInstall) => {
-                ("io.github.choco.nightcap", false)
+                ("io.github.choco.nightcap", true)
             }
             Install::NotSelfManaged(NotSelfManaged::DevBuild) => {
-                ("io.github.choco.nightcap.dev", true)
+                ("io.github.choco.nightcap.dev", false)
             }
         };
         Self {
             bundle_id: bundle_id.to_owned(),
-            bundle_writable,
+            managed,
             ..self
         }
     }
@@ -175,12 +175,7 @@ impl Scenario {
         ] {
             files.put(file, text);
         }
-        let staged = Staged::start(
-            install_of(instance, self.bundle_writable),
-            zone,
-            files,
-            self.now,
-        );
+        let staged = Staged::start(install_of(instance, self.managed), zone, files, self.now);
         for (step, happening) in (0..).zip(self.steps) {
             match happening {
                 Step::Fact(fact) => _ = staged.report(fact),

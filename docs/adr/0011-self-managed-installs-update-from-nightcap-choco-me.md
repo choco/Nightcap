@@ -1,13 +1,24 @@
 # Self-managed installs update through Sparkle from a feed on nightcap.choco.me, and open at login only by choice; managed installs leave both to their installer
 
-Nightcap is installed two ways. A package manager such as Nix puts the bundle where the user can't write it (the Nix store), starts it from a LaunchAgent, and owns its updates. Brew or a manual drag-install puts it in `/Applications`, where nothing else updates it or starts it at login. Every update must keep the Accessibility and notification grants, which are tied to the signing requirement (ADR-0003). An installed copy keeps its feed URL until it updates, so that address has to outlast the GitHub account's and the repo's names and GitHub Pages itself. The author owns `choco.me`, whose DNS is on Cloudflare and whose own site is a separate Pages repo. Starting at every login is a choice the user should make: macOS announces a newly added login item with its own notification, which arrives with no context when nobody asked for it.
+Nightcap is installed two ways. A package manager such as Nix keeps the bundle in a folder of its own, starts it from a LaunchAgent, and owns its updates. Brew or a manual drag-install puts it in `/Applications`, where nothing else updates it or starts it at login. Whether the user can write the bundle's folder doesn't tell the two apart: a standard account can't write `/Applications`, and home-manager's copies of apps are the user's to write. Every update must keep the Accessibility and notification grants, which are tied to the signing requirement (ADR-0003). An installed copy keeps its feed URL until it updates, so that address has to outlast the GitHub account's and the repo's names and GitHub Pages itself. The author owns `choco.me`, whose DNS is on Cloudflare and whose own site is a separate Pages repo. Starting at every login is a choice the user should make: macOS announces a newly added login item with its own notification, which arrives with no context when nobody asked for it.
 
 ## Decision
 
 At launch, Nightcap tells which kind of install it is:
 
-- **Managed install**: the user can't write the bundle's location. The installer owns updates and launching, so Nightcap starts no updater and registers no login item.
-- **Self-managed install**: everything else. Nightcap updates itself through Sparkle 2, and opens at login if the user chooses to.
+- **Managed install**: the bundle, with symlinks followed, lies in a package manager's folder, or beside a file named `.nightcap-managed`. The installer owns updates and launching, so Nightcap starts no updater and registers no login item.
+- **Self-managed install**: every other release, whether or not the user can write its folder. Nightcap updates itself through Sparkle 2, and opens at login if the user chooses to.
+
+The package managers' folders are:
+
+- `/nix/store`, which a Nix profile, and home-manager's older way of installing apps, link into.
+- `/Applications/Nix Apps`, where nix-darwin copies apps out of the store.
+- `Applications/Home Manager Apps` in a home folder, where home-manager copies them, writable by the user.
+- `/Applications/MacPorts`, MacPorts' default `applications_dir`.
+
+An installer that keeps Nightcap anywhere else puts the empty `.nightcap-managed` beside the bundle. It leaves the signed bundle as it is, takes only the rights the installation itself takes, and is seen however Nightcap is opened. Only its being there counts, so Nightcap never reads it.
+
+A Homebrew cask is self-managed. It moves the app into `/Applications`, as a drag-install does, and `brew upgrade` skips a cask that declares `auto_updates true`.
 
 Dev builds never start the updater or register a login item. A second instance that finds a live server on the socket exits, so a login item and a LaunchAgent can never run Nightcap twice.
 
@@ -19,6 +30,8 @@ Sparkle is set up like this:
 - Every release publishes `appcast.xml` as an asset, and the site's deploy workflow copies the one of the highest version, drafts and prereleases aside, to `https://nightcap.choco.me/appcast.xml`, the `SUFeedURL`. The release asset stays the single source, so nothing commits the feed.
 - The release gate checks, before anything is published, that installs would be offered the update and accept it: the built app carries the feed address above, its `CFBundleVersion` is above that of the published release with the highest version, read from that release's appcast, and the update's signature verifies against the app's own `SUPublicEDKey`. OpenSSL checks the signature, because `sign_update --verify` takes the public key from the private one, so it would pass a wrong key. If GitHub can't be reached, the release fails.
 - Nightcap checks daily, downloads automatically, and installs when it quits, at logout or restart. `nightcap update` starts Sparkle's own check, whose window installs at once; in a managed install it fails, pointing at the installer.
+- Where the user can't write the bundle or its folder, Sparkle can't install as Nightcap quits. It shows the update in its window instead, and macOS asks for an administrator's password.
+- On a read-only volume, which is how a copy runs from the disk image or translocated by Gatekeeper, Sparkle refuses before it asks for the feed: silently on the daily check, and telling the user to move Nightcap to Applications when they check themselves.
 - An update keeps the signing requirement, so the grants survive.
 - Hardened runtime stays on, with library validation (ADR-0003). Sparkle's helpers are signed inside-out with Nightcap's certificate, and the release gate allows `@rpath/Sparkle.framework` as the only non-system library.
 
@@ -31,6 +44,8 @@ Opening at login works like this:
 ## Consequences
 
 - A self-managed install checks the feed once a day. A managed install never does (ADR-0009).
+- An installer that keeps Nightcap in a read-only folder of its own, and doesn't add `.nightcap-managed`, has a self-managed install: its users are offered updates, and none installs without an administrator's password.
+- An install that turns from managed to self-managed registers nothing: opening at login stays off until the user turns it on. One that turns from self-managed to managed keeps a login item the user chose, which they can remove in System Settings.
 - If the site's deploy fails after a release, installs don't see that release until it's re-run.
 - A `SUFeedURL` that doesn't match the site's path exactly gets a 404, and the installs that carry it never update again; each needs a manual reinstall.
 - `choco.me` must stay registered while installs exist. If it lapses, installs stop updating; whoever registers it can serve a feed but not an update, since Sparkle checks every archive against `SUPublicEDKey`.
@@ -49,6 +64,9 @@ Opening at login works like this:
 - **No auto-update, relying on `brew upgrade` and Nix**: every self-managed install would need a manual step for each release.
 - **Sparkle in every install**: in the Nix store it asks for an admin password and overwrites the store path.
 - **An environment variable from the installer's LaunchAgent to mark managed installs**: a Nix-installed app opened from Finder wouldn't see it, and Sparkle would go after the store.
+- **An unwritable folder as what marks managed installs**: a standard account's drag-install in `/Applications` would never update, and nothing would say so, while home-manager's copies would update themselves under it.
+- **A key in Info.plist to mark managed installs**: changing it breaks the signature, and with it every grant (ADR-0003).
+- **A preference to mark managed installs**: it speaks for every copy on the Mac rather than the one installed, and outlives it.
 - **Installing each update immediately and relaunching**: every update would release the forces and flash Night Shift's other state mid-session (ADR-0008).
 - **Hardened runtime off**: loses the `DYLD_*` protection for a process that holds an Accessibility grant.
 - **A hand-written updater**: downloading, verifying and replacing a running bundle is what Sparkle exists for.

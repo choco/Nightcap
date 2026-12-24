@@ -21,7 +21,7 @@ Night Shift, made yours. Nightcap brings Night Shift to your menu bar. Set how w
 
 Download the DMG from [the site](https://nightcap.choco.me/), or the zip from [Releases](https://github.com/choco/Nightcap/releases), and drag Nightcap to Applications. Releases are signed and notarized. The first time it opens, Nightcap sets up Night Shift's strength and schedule with you, suggests apps and websites to keep it off for, and asks about notifications and opening at login; you can change each later in Settings.
 
-A copy in Applications checks for updates once a day and installs them when it quits.
+A copy in Applications checks for updates once a day and installs them when it quits. If your account can't change the Applications folder, it shows each update in a window instead, and macOS asks for an administrator's password to install it.
 
 The command line tool is inside the app. Link it into a folder on your `PATH`, such as `~/.local/bin`:
 
