@@ -2,6 +2,34 @@
 
 What changed in each version of Nightcap.
 
+## 1.3.0 · 24 December 2026
+
+On macOS 27.3, Nightcap asks for access only to the browsers you choose, instead of your whole Mac. Your rules and your own changes also hold up better after login, across time zones and when macOS or a browser is slow to answer.
+
+### New
+
+- macOS 27.3 can allow Nightcap one browser at a time. Onboarding and Settings show which browsers are allowed, a guide beside System Settings walks you through allowing more, and the menu offers to allow the browser in front.
+- `nightcap status` says when the browser in front isn’t allowed, so its websites’ rules can’t apply.
+- If macOS stops answering about Night Shift, the menu, Settings and `nightcap status` say so instead of showing how it last was. If macOS ignores Nightcap’s changes, a notification tells you, and Nightcap keeps trying.
+
+### Fixed
+
+- A change you make right after login lasts until the schedule next turns, instead of being undone or staying on through the next day.
+- Temporary rules that last until the schedule turns follow it when you change time zone.
+- Nightcap no longer takes its own change for yours when macOS is slow to show it, or after you quit while another user is in front.
+- A browser that hangs no longer delays the shortcut, the menu or the command line by several seconds.
+- Holding the shortcut counts as a hold even while Nightcap is busy, instead of switching Night Shift as a tap does.
+- With two copies of a browser open, the website’s rule follows the one in front.
+- A strength or schedule in your config that macOS didn’t take is tried again the next time Nightcap opens or reloads the config.
+- Website icons over a month old are deleted when Nightcap opens. They used to stay, though the privacy policy said otherwise.
+- Nightcap updates itself on accounts that can’t change the Applications folder, and macOS asks for an administrator’s password to install each update.
+
+If your account can’t change the Applications folder, your current copy won’t find this version: download it from nightcap.choco.me and install it by hand once.
+
+If you package Nightcap, a read-only folder no longer turns its updates off. Outside the Nix store and the folders nix-darwin, home-manager and MacPorts keep apps in, add an empty file named `.nightcap-managed` beside the app.
+
+The command-line JSON format is now version 2. It adds `front.watch`, and Night Shift’s details are null while macOS doesn’t answer.
+
 ## 1.2.4 · 24 November 2026
 
 After onboarding, Nightcap waits for macOS to show its moon before saying the menu bar has no room for it, and points at the moon if room frees up later.
