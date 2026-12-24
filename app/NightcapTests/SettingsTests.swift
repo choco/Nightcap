@@ -56,6 +56,39 @@ struct SettingsTests {
         #expect(accessibility.accept == nil)
     }
 
+    @Test func settingsShowPerBrowserAccessRowsOnMacOS273() throws {
+        let safari = BrowserAccess(bundleId: "com.apple.Safari", name: "Safari", allowed: true, isDefault: true)
+        let chrome = BrowserAccess(bundleId: "com.google.Chrome", name: "Chrome", allowed: false, isDefault: false)
+        let chromeAllowed = BrowserAccess(
+            bundleId: "com.google.Chrome", name: "Chrome", allowed: true, isDefault: false)
+        let core = try atNoon(config: "", permissions(true, .granted), .command(.websites(.on)))
+
+        let partial = Settings(
+            core.snapshot(), words: .stagedPerApp,
+            accessibilityScope: .perApp(browsers: [safari, chrome], allApps: false))
+        #expect(partial.browserAccess == [safari, chrome])
+        #expect(partial.check(.accessibility)?.text == "Allowed for 1 of 2 browsers.")
+        #expect(partial.check(.accessibility)?.restore == fix("Allow More…", .app(.askForAccessibility)))
+
+        let all = Settings(
+            core.snapshot(), words: .stagedPerApp,
+            accessibilityScope: .perApp(browsers: [safari, chromeAllowed], allApps: false))
+        #expect(all.check(.accessibility)?.text == "Allowed for all installed browsers.")
+        #expect(all.check(.accessibility)?.restore == nil)
+
+        let global = Settings(
+            core.snapshot(), words: .stagedPerApp,
+            accessibilityScope: .perApp(browsers: [safari, chrome], allApps: true))
+        #expect(global.browserAccess.isEmpty)
+        #expect(global.check(.accessibility)?.text == "Allowed for all installed browsers.")
+
+        core.send(command: .websites(.off))
+        let off = Settings(
+            core.snapshot(), words: .stagedPerApp,
+            accessibilityScope: .perApp(browsers: [safari, chrome], allApps: false))
+        #expect(off.browserAccess.isEmpty)
+    }
+
     @Test func settingsOfferToAllowNotificationsOrKeepThemOff() throws {
         let core = try atNoon(permissions(true, .granted), permissions(true, .denied))
 

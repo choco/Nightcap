@@ -54,6 +54,8 @@ final class Onboarding: NSObject, NSWindowDelegate {
     private let sun: Sun?
     private let now: () -> Date
     private let shortcut: KeyboardShortcuts.Shortcut?
+    private let onLeaveAccessibility: () -> Void
+    private var wasOnAccessibility = false
     /// The window's lasting content: the stage, whose loops would restart if it were rebuilt, and
     /// the page under it, which is.
     private var stage: Stage?
@@ -82,7 +84,9 @@ final class Onboarding: NSObject, NSWindowDelegate {
         sun: Sun?,
         now: @escaping () -> Date,
         shortcut: KeyboardShortcuts.Shortcut?,
+        accessibilityScope: AccessibilityScope,
         askForAccessibility: @escaping () -> Void,
+        onLeaveAccessibility: @escaping () -> Void = {},
         choose: @escaping (Command) -> Void,
         askForNotifications: @escaping () -> Void,
         onFinish: @escaping (_ websites: OnOff?) -> Void
@@ -95,12 +99,13 @@ final class Onboarding: NSObject, NSWindowDelegate {
         appItems = Dictionary(uniqueKeysWithValues: apps.map { (RuleIdentity.app($0.id), $0) })
         flow = OnboardingFlow(
             snapshot, apps: apps.map(\.id), sites: Self.suggestedSites.map(\.host), words: words,
-            askForAccessibility: askForAccessibility, choose: choose, askForNotifications: askForNotifications,
-            onFinish: onFinish)
+            accessibilityScope: accessibilityScope, askForAccessibility: askForAccessibility, choose: choose,
+            askForNotifications: askForNotifications, onFinish: onFinish)
         self.icons = icons
         self.sun = sun
         self.now = now
         self.shortcut = shortcut
+        self.onLeaveAccessibility = onLeaveAccessibility
         super.init()
         window.title = words.welcomeToNightcap
         window.titleVisibility = .hidden
@@ -123,17 +128,23 @@ final class Onboarding: NSObject, NSWindowDelegate {
     /// comes from, and the last steps name what onboarding gave a rule. The last steps redraw as
     /// notifications change, and the Accessibility page moves on once the grant arrives, a moment
     /// after showing it. Other steps stay as they are, so a drag isn't ended.
-    func refresh(_ snapshot: Snapshot) {
-        let granted = flow.accessibilityGranted
+    func refresh(_ snapshot: Snapshot, accessibilityScope: AccessibilityScope) {
+        let previousScope = flow.accessibilityScope
         let notifications = flow.notifications
-        flow.refresh(snapshot)
-        if flow.accessibilityGranted != granted, flow.grantArrived() {
-            draw()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-                guard let self, flow.moveOnToSites() else { return }
+        flow.refresh(snapshot, accessibilityScope: accessibilityScope)
+        if flow.accessibilityScope != previousScope {
+            if flow.grantArrived() {
                 draw()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                    guard let self, flow.moveOnToSites() else { return }
+                    draw()
+                }
+                return
             }
-            return
+            if flow.step == .websites, flow.page == .accessibility {
+                draw()
+                return
+            }
         }
         let showsRules =
             switch flow.step {
@@ -217,6 +228,9 @@ final class Onboarding: NSObject, NSWindowDelegate {
     /// Shows where onboarding is now: the stage's scene, which changes only with it, and the
     /// page, rebuilt each time. The window keeps one size.
     private func draw() {
+        let onAccessibility = flow.step == .websites && flow.page == .accessibility
+        if wasOnAccessibility, !onAccessibility { onLeaveAccessibility() }
+        wasOnAccessibility = onAccessibility
         if stage == nil { build() }
         guard let stage, let pageArea else { return }
         // The suggestions are the same for everyone, so asking for their icons tells the sites
@@ -257,7 +271,8 @@ final class Onboarding: NSObject, NSWindowDelegate {
 
     /// The step's illustration.
     private var scene: Scene {
-        switch flow.step {
+        let target = flow.accessibilityScope.nextBrowserToAllow ?? flow.accessibilityScope.browsers.first
+        return switch flow.step {
         case .alreadySetUp: .timeline(flow.setup.schedule ?? .sunsetToSunrise)
         case .strength: .strength
         case .schedule: flow.schedule == .off ? .byHand : .timeline(flow.schedule)
@@ -265,7 +280,12 @@ final class Onboarding: NSObject, NSWindowDelegate {
         case .websites:
             switch flow.page {
             case .ask: .address
-            case .accessibility: .accessibility(granted: flow.accessibilityGranted)
+            case .accessibility:
+                .accessibility(
+                    granted: flow.accessibilityGranted,
+                    perApp: flow.accessibilityScope.isPerApp,
+                    browser: target?.name,
+                    bundleId: target?.bundleId)
             case .sites: .sites
             }
         case .lastThings: .lastThings(app: firstApp ?? "Figma")
@@ -425,6 +445,25 @@ final class Onboarding: NSObject, NSWindowDelegate {
         switch flow.page {
         case .ask:
             return [rows(words.websiteFacts.map { fact(symbol: $0.symbol, $0.lead, $0.rest) })]
+        case .accessibility where flow.accessibilityScope.isPerApp:
+            let browsers = flow.accessibilityScope.browsers
+            guard !browsers.isEmpty else {
+                return [
+                    rows([
+                        Padded(
+                            NSTextField.secondary(words.noSupportedBrowsersFound, width: Self.textWidth - 28),
+                            top: 10, left: 12, bottom: 10, right: 12)
+                    ])
+                ]
+            }
+            let cells = browsers.map {
+                BrowserAccessRow.view(
+                    $0, showDefault: browsers.count > 1, iconSide: 22, nameWeight: .medium, words: words)
+            }
+            return [
+                grid(cells, perRow: browsers.count == 1 ? 1 : 2),
+                NSTextField.secondary(words.otherAppsStayProtected, width: Self.textWidth),
+            ]
         case .accessibility:
             let granted = flow.accessibilityGranted
             let asked = flow.waitingForAccessibility || granted

@@ -10,9 +10,23 @@ struct Wording {
     let locale: Locale
     /// The zone a time is told in.
     let timeZone: TimeZone
+    /// Whether this Mac uses macOS 27.3's per-app System & App Protection Override flow rather
+    /// than the earlier global Accessibility toggle (ADR-0012).
+    let perAppAccessibility: Bool
 
     /// The user's language, clock and time zone, as they change.
-    static let system = Wording(locale: .autoupdatingCurrent, timeZone: .autoupdatingCurrent)
+    static let system = Wording(
+        locale: .autoupdatingCurrent, timeZone: .autoupdatingCurrent,
+        perAppAccessibility: {
+            if #available(macOS 27.3, *) { return true }
+            return false
+        }())
+
+    init(locale: Locale, timeZone: TimeZone, perAppAccessibility: Bool = false) {
+        self.locale = locale
+        self.timeZone = timeZone
+        self.perAppAccessibility = perAppAccessibility
+    }
 
     /// An app or a site, as a sentence names it. Everywhere's sentences are their own.
     enum Place: Equatable {

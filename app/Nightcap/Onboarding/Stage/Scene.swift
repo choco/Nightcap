@@ -8,7 +8,7 @@ enum Scene: Equatable {
     case byHand
     case apps
     case address
-    case accessibility(granted: Bool)
+    case accessibility(granted: Bool, perApp: Bool, browser: String?, bundleId: String?)
     case sites
     case lastThings(app: String)
     case ready

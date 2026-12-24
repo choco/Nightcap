@@ -1,30 +1,79 @@
+import AppKit
 import ApplicationServices
 import notify
 
 /// The Accessibility grant, kept current without a relaunch (ADR-0012).
 ///
-/// `tccd` posts the Darwin notification `com.apple.tcc.access.changed` right after each write to
-/// its database, for any app, in either direction. TCC's private `TCCAccessCheckAuditToken` reads
-/// the result from `tccd`, already correct when the notification arrives. `AXIsProcessTrusted()`
-/// answers from an in-process cache refreshed by `com.apple.accessibility.api`, which System
-/// Settings posts before `tccd` writes, so it can keep the old answer; it's only the fallback.
-final class AccessibilityPermission: AccessibilityAsking {
-    private(set) var granted: Bool
+/// Before macOS 27.3, Accessibility is one global grant: `tccd` posts
+/// `com.apple.tcc.access.changed` right after each write to its database, and TCC's private
+/// `TCCAccessCheckAuditToken` reads the result from `tccd`, already correct when the notification
+/// arrives (`AXIsProcessTrusted()` reads an in-process cache refreshed before `tccd` writes, so
+/// it's only the fallback).
+///
+/// On macOS 27.3 and later, Apple split this into System & App Protection Override with per-app
+/// grants (`kTCCServiceAccessibilityPerTarget`), queried and requested per browser through
+/// `kAXTrustedCheckOptionTargetBundleIdentifier`. Nightcap checks each installed supported browser
+/// and listens to both TCC Darwin notifications so the UI updates as soon as a browser is allowed.
+final class AccessibilityPermission {
+    private(set) var scope: AccessibilityScope
+    var granted: Bool { scope.granted }
     private let onChange: () -> Void
-    private var token = NOTIFY_TOKEN_INVALID
+    private var globalToken = NOTIFY_TOKEN_INVALID
+    private var perTargetToken = NOTIFY_TOKEN_INVALID
 
-    /// `onChange` runs on the main thread whenever the grant flips.
+    /// `onChange` runs on the main thread whenever the grant or per-browser access changes.
     init(onChange: @escaping () -> Void) {
-        granted = Self.check()
+        scope = Self.readScope()
         self.onChange = onChange
-        notify_register_dispatch("com.apple.tcc.access.changed", &token, .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+        notify_register_dispatch("com.apple.tcc.access.changed", &globalToken, .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.recheck() }
+        }
+        if #available(macOS 27.3, *) {
+            notify_register_dispatch(
+                "com.apple.TCC.kTCCServiceAccessibilityPerTarget.authorization.changed", &perTargetToken, .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.recheck() }
+            }
         }
     }
 
-    /// The macOS prompt while Nightcap has no entry in the Accessibility list. Once it has one,
-    /// switched on or off, the prompt never appears, so the pane in System Settings opens instead.
-    func ask() {
+    /// Re-reads the current scope from macOS and notifies `onChange` if anything changed.
+    func recheck() {
+        let now = Self.readScope()
+        guard now != scope else { return }
+        scope = now
+        onChange()
+    }
+
+    /// Asks macOS for access to `bundleId` on macOS 27.3 and later (or all unallowed installed
+    /// browsers when `bundleId` is nil), avoiding a full-Mac override prompt. Calling
+    /// `AXIsProcessTrustedWithOptions` registers Nightcap under Recently Requested; System Settings
+    /// then opens straight to System & App Protection Override so the user doesn't have to click a
+    /// second button. On earlier macOS, shows the legacy Accessibility prompt or opens System
+    /// Settings.
+    func ask(for bundleId: String? = nil) {
+        if #available(macOS 27.3, *) {
+            recheck()
+            let targets: [String] =
+                if let bundleId {
+                    [bundleId]
+                } else {
+                    scope.browsers.filter { !$0.allowed }.map(\.bundleId)
+                }
+            if !targets.isEmpty {
+                let targetValue: Any = targets.count == 1 ? targets[0] : targets
+                _ = AXIsProcessTrustedWithOptions(
+                    [
+                        "AXTrustedCheckOptionPrompt": true,
+                        kAXTrustedCheckOptionTargetBundleIdentifier as String: targetValue,
+                    ] as CFDictionary)
+            }
+            // Brief yield so tccd records Nightcap in Recently Requested before System Settings opens.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                SystemSettings().open(.accessibility)
+            }
+            return
+        }
         if Self.hasNoEntry() == true {
             _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         } else {
@@ -32,14 +81,47 @@ final class AccessibilityPermission: AccessibilityAsking {
         }
     }
 
-    private func refresh() {
-        let now = Self.check()
-        guard now != granted else { return }
-        granted = now
-        onChange()
+    private static func readScope() -> AccessibilityScope {
+        if #available(macOS 27.3, *) {
+            let allApps = checkAllApplications()
+            let defaultId = Apps.defaultBrowserURL().flatMap { Bundle(url: $0)?.bundleIdentifier }
+            var browsers = BrowserWatcher.browserOrder.compactMap { bundleId -> BrowserAccess? in
+                guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) else {
+                    return nil
+                }
+                let allowed = allApps || checkTarget(bundleId)
+                return BrowserAccess(
+                    bundleId: bundleId, name: Apps.name(at: url), allowed: allowed, isDefault: bundleId == defaultId,
+                    path: url.path)
+            }
+            if let index = browsers.firstIndex(where: \.isDefault), index > 0 {
+                let first = browsers.remove(at: index)
+                browsers.insert(first, at: 0)
+            }
+            return .perApp(browsers: browsers, allApps: allApps)
+        }
+        return .legacy(granted: checkLegacy())
     }
 
-    private static func check() -> Bool {
+    @available(macOS 27.3, *)
+    private static func checkTarget(_ bundleId: String) -> Bool {
+        AXIsProcessTrustedWithOptions(
+            [
+                kAXTrustedCheckOptionTargetBundleIdentifier as String: bundleId,
+                "AXTrustedCheckOptionPrompt": false,
+            ] as CFDictionary)
+    }
+
+    @available(macOS 27.3, *)
+    private static func checkAllApplications() -> Bool {
+        AXIsProcessTrustedWithOptions(
+            [
+                kAXTrustedCheckOptionTargetBundleIdentifier as String: kAXTrustedCheckTargetAllApplications as String,
+                "AXTrustedCheckOptionPrompt": false,
+            ] as CFDictionary)
+    }
+
+    private static func checkLegacy() -> Bool {
         guard let symbol = tccSymbol("TCCAccessCheckAuditToken") else { return AXIsProcessTrusted() }
         typealias Check = @convention(c) (CFString, audit_token_t, CFDictionary?) -> Bool
         return unsafeBitCast(symbol, to: Check.self)("kTCCServiceAccessibility" as CFString, ownAuditToken, nil)

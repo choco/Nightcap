@@ -18,15 +18,27 @@ extension Wording {
 
     /// What website checking does, and what it keeps, which the config can set.
     func checkWebsitesDetail(setInConfig: Bool) -> String {
+        let how =
+            perAppAccessibility
+            ? text(
+                "Nightcap reads the front tab’s address for the browsers you allow and keeps only the site’s name, and asks the site for its icon."
+            )
+            : text(
+                "Nightcap reads the front tab’s address with Accessibility and keeps only the site’s name, and asks the site for its icon."
+            )
         let detail =
             text(
                 "Also keep Night Shift off, or on, on the websites you choose, in Safari, Chrome, Firefox, Edge, Arc, Brave, Dia, Zen and Orion."
-            )
-            + " "
-            + text(
-                "Nightcap reads the front tab’s address with Accessibility and keeps only the site’s name, and asks the site for its icon."
-            )
+            ) + " " + how
         return setInConfig ? detail + " " + text("Set in your config.") : detail
+    }
+
+    /// How many installed browsers are allowed on macOS 27.3 and later.
+    func browserAccessSummary(allowed: Int, total: Int, allApps: Bool) -> String {
+        if allApps || (total > 0 && allowed == total) {
+            return text("Allowed for all installed browsers.")
+        }
+        return text("Allowed for \(allowed) of \(total) browsers.")
     }
 
     var scheduleAndStrength: String { text("Schedule and strength") }

@@ -9,6 +9,10 @@ extension Wording {
         english.hourCycle = .zeroToTwentyThree
         return Wording(locale: Locale(components: english), timeZone: TimeZone(identifier: "Europe/Zurich")!)
     }()
+
+    /// Same as `staged`, on macOS 27.3 and later with per-browser access.
+    static let stagedPerApp = Wording(
+        locale: staged.locale, timeZone: staged.timeZone, perAppAccessibility: true)
 }
 
 /// The instant `instant` names, such as "2026-10-16T23:00:00+02:00".

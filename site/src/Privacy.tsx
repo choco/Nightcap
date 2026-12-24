@@ -8,7 +8,7 @@ export function Privacy() {
 		<Legal
 			title="Privacy policy"
 			lead="Nightcap collects nothing about you. What it knows about your Mac stays on your Mac."
-			updated="2026-10-28"
+			updated="2026-12-24"
 		>
 			<h2>Who this covers</h2>
 			<p>
@@ -54,7 +54,10 @@ export function Privacy() {
 			<h2>Website checking</h2>
 			<p>
 				Website checking lets a rule follow a website. It stays off until you
-				turn it on, and it needs Accessibility, which macOS asks you to allow.
+				turn it on, and needs macOS's permission to read browser tabs: on macOS
+				27.3 and later, browser access under System &amp; App Protection
+				Override (which you can limit to only the browsers you use), and on
+				earlier macOS versions, Accessibility.
 			</p>
 			<p>
 				With it on, Nightcap reads the address of the front tab in the browser
@@ -91,7 +94,12 @@ export function Privacy() {
 			<h2>Permissions</h2>
 			<ul>
 				<li>
-					<strong>Accessibility</strong>, for website checking alone.
+					<strong>
+						Browser access (Accessibility / System &amp; App Protection
+						Override)
+					</strong>
+					, for website checking alone. On macOS 27.3 and later you can limit it
+					to the specific browsers you use rather than your whole Mac.
 				</li>
 				<li>
 					<strong>Notifications</strong>, to tell you about a problem that needs

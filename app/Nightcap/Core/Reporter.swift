@@ -85,6 +85,7 @@ final class Reporter {
     /// macOS posts nothing when the user switches the login item or notifications in System
     /// Settings. Notifications are read here alone.
     func reportSystemState() async {
+        accessibility.recheck()
         reportLoginItem()
         reportStrength()
         let settings = await UNUserNotificationCenter.current().notificationSettings()

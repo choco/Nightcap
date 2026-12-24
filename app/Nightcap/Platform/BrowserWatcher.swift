@@ -12,12 +12,19 @@ nonisolated final class BrowserWatcher: @unchecked Sendable {
     /// Browsers that keep the page's URL on the first element under the focused window carrying
     /// `AXURL`, skipping links: Safari on its `AXWebArea`, Chrome on the window's top `AXGroup`.
     /// Opera and Vivaldi keep the page out of Accessibility's reach (ADR-0012).
-    static let browsers: Set<String> = [
-        "com.apple.Safari", "com.apple.SafariTechnologyPreview", "com.kagi.kagimacOS",
-        "com.google.Chrome", "com.microsoft.edgemac", "com.brave.Browser",
-        "company.thebrowser.Browser", "company.thebrowser.dia",
-        "org.mozilla.firefox", "app.zen-browser.zen",
+    static let browserOrder: [String] = [
+        "com.apple.Safari",
+        "com.google.Chrome",
+        "org.mozilla.firefox",
+        "company.thebrowser.Browser",
+        "com.brave.Browser",
+        "com.microsoft.edgemac",
+        "company.thebrowser.dia",
+        "app.zen-browser.zen",
+        "com.kagi.kagimacOS",
+        "com.apple.SafariTechnologyPreview",
     ]
+    static let browsers: Set<String> = Set(browserOrder)
 
     /// Every tab switch comes with a focus change. A page loading in the focused tab, such as a
     /// link opening Safari, changes only the title. `AXValueChanged` is mostly noise (M0).

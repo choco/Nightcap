@@ -20,12 +20,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onChange: { [weak self] in self?.reporter?.reportNightShift() },
         onStrength: { [weak self] value in self?.reporter?.reportStrength(value) })
     private lazy var accessibility = AccessibilityPermission { [weak self] in
-        Task { await self?.reporter?.reportSystemState() }
+        self?.accessibilityChanged()
     }
     private lazy var updater = Updater(dockIcon: dockIcon, notifications: notifications)
     private var terminationSignal: DispatchSourceSignal?
     private var statusMenu: StatusMenu?
     private var settingsWindow: SettingsWindow?
+    private var permissionGuide: PermissionGuide?
+    private var browserWatch: BrowserWatch?
     private let siteIcons = SiteIcons()
     private var onboarding: Onboarding?
     private var shortcut: Shortcut?
@@ -71,14 +73,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         log.info("Nightcap started")
         let loginItem = LoginItemAdapter { [weak self] item in self?.reporter?.reportLoginItem(item) }
         let reporter = Reporter(core: core, nightShift: nightShift, accessibility: accessibility, loginItem: loginItem)
+        let browserWatch = BrowserWatch(
+            isAllowed: { [weak self] bundleId in self?.accessibility.scope.isAllowed(bundleId) ?? false },
+            onHost: { generation, host in reporter.reportHost(generation: generation, host: host) })
         let executor = Executor(
             core: core, inbox: inbox, nightShift: nightShift, loginItem: loginItem, updater: updater,
             wakeups: WakeupTimer { reporter.wakeupCameDue() },
-            browser: BrowserWatch { generation, host in reporter.reportHost(generation: generation, host: host) },
-            accessibility: accessibility, notifications: reporter, systemSettings: SystemSettings(),
+            browser: browserWatch,
+            accessibility: self,
+            notifications: reporter, systemSettings: SystemSettings(),
             telling: notifications)
         self.core = core
         self.reporter = reporter
+        self.browserWatch = browserWatch
         self.executor = executor
         accessibilityAsk = AccessibilityAsk(core.snapshot())
         let onboardingRecord = onboardingRecord
@@ -118,6 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         guard let executor else { return }
         nightShift?.endPeek()
+        permissionGuide?.close()
         tour?.end()
         executor.stop()
         nightShift?.leaveTint()
@@ -182,8 +190,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// it, as `snapshot` has it.
     private func tourBrowser(_ snapshot: Snapshot) -> String? {
         guard snapshot.preferences().websiteChecking.state == .on, snapshot.checks().permissions.accessibility,
-            let url = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!),
-            let bundleId = Bundle(url: url)?.bundleIdentifier, BrowserWatcher.browsers.contains(bundleId)
+            let url = Apps.defaultBrowserURL(),
+            let bundleId = Bundle(url: url)?.bundleIdentifier, BrowserWatcher.browsers.contains(bundleId),
+            accessibility.scope.isAllowed(bundleId)
         else { return nil }
         return Apps.name(at: url)
     }
@@ -200,7 +209,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             now: { Date() },
             shortcut: KeyboardShortcuts.getShortcut(for: .nightShift),
-            askForAccessibility: { executor.perform(.askForAccessibility) },
+            accessibilityScope: accessibility.scope,
+            askForAccessibility: { [weak self] in self?.askForAccessibility(bundleId: nil) },
+            onLeaveAccessibility: { [weak self] in self?.permissionGuide?.close() },
             choose: { command in executor.send(command) },
             askForNotifications: { reporter.askForNotifications() },
             onFinish: { [weak self] websites in
@@ -209,7 +220,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if websites == .on { accessibilityAsk?.onboardingTurnedOn() }
                 onboardingRecord.finish()
                 self.onboarding = nil
-                reporter.watchPermissions(closely: false)
+                permissionGuide?.close()
+                updatePermissionPolling()
                 showStatusMenu(core.snapshot())
                 // The Dock icon goes once the popover is up, while Nightcap stays active with it.
                 statusMenu?.pointOut(
@@ -228,8 +240,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusMenu = StatusMenu(
             snapshot,
             current: { core.snapshot() },
+            accessibilityScope: { [weak self] in self?.accessibility.scope ?? .legacy(granted: false) },
             icons: siteIcons,
             choose: { command in executor.send(command) },
+            allowBrowser: { [weak self] bundleId in self?.askForAccessibility(bundleId: bundleId) },
             openSettings: { [weak self] onProblem in
                 self?.showSettings(onProblem ? Settings.tab(for: core.snapshot().checks().checks) : nil)
             },
@@ -246,6 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func makeSettingsWindow(core: Core, reporter: Reporter, executor: Executor) -> SettingsWindow {
         SettingsWindow(
             current: { core.snapshot() },
+            accessibilityScope: { [weak self] in self?.accessibility.scope ?? .legacy(granted: false) },
             icons: siteIcons,
             choose: { command in executor.send(command) },
             perform: { fix in executor.perform(fix) },
@@ -260,7 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             onClose: { [weak self] in
                 self?.dockIcon.hide(for: .settings)
-                reporter.watchPermissions(closely: false)
+                self?.updatePermissionPolling()
             })
     }
 
@@ -314,8 +329,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             reporter.askForNotifications()
         }
         statusMenu?.refresh(snapshot)
-        settingsWindow?.refresh(snapshot)
-        onboarding?.refresh(snapshot)
+        settingsWindow?.refresh(snapshot, accessibilityScope: accessibility.scope)
+        onboarding?.refresh(snapshot, accessibilityScope: accessibility.scope)
+        permissionGuide?.refresh(accessibility.scope)
         tour?.refresh(snapshot)
+    }
+
+    /// Triggers macOS's permission request and, on macOS 27.3 and later, floats the step-by-step
+    /// guide beside System Settings so the user knows to choose their browser instead of overriding
+    /// protections for the whole Mac (ADR-0012).
+    private func askForAccessibility(bundleId: String?) {
+        accessibility.ask(for: bundleId)
+        guard accessibility.scope.isPerApp else { return }
+        let guide =
+            permissionGuide
+            ?? PermissionGuide(
+                scope: accessibility.scope,
+                targetBundleId: bundleId,
+                openSystemSettings: { SystemSettings().open(.accessibility) },
+                onClose: { [weak self] in
+                    self?.permissionGuide = nil
+                    self?.updatePermissionPolling()
+                })
+        permissionGuide = guide
+        guide.show(scope: accessibility.scope, targetBundleId: bundleId)
+        updatePermissionPolling()
+    }
+
+    private func accessibilityChanged() {
+        browserWatch?.recheck()
+        Task { await reporter?.reportSystemState() }
+        permissionGuide?.refresh(accessibility.scope)
+        if let snapshot = core?.snapshot() {
+            statusMenu?.refresh(snapshot)
+            settingsWindow?.refresh(snapshot, accessibilityScope: accessibility.scope)
+            onboarding?.refresh(snapshot, accessibilityScope: accessibility.scope)
+        }
+    }
+
+    private func updatePermissionPolling() {
+        let closely = onboarding != nil || settingsWindow?.isVisible == true || permissionGuide?.isVisible == true
+        reporter?.watchPermissions(closely: closely)
+    }
+}
+
+extension AppDelegate: AccessibilityAsking {
+    func ask() {
+        askForAccessibility(bundleId: nil)
     }
 }

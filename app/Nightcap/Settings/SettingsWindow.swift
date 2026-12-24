@@ -10,6 +10,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     /// The core's latest snapshot, which the window takes as it opens or switches tabs.
     private let current: () -> Snapshot
+    private let accessibilityScope: () -> AccessibilityScope
     private let words = Wording.system
     private let icons: SiteIcons
     private let choose: (Command) -> Void
@@ -36,6 +37,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     init(
         current: @escaping () -> Snapshot,
+        accessibilityScope: @escaping () -> AccessibilityScope,
         icons: SiteIcons,
         choose: @escaping (Command) -> Void,
         perform: @escaping (AppFix) -> Void,
@@ -45,6 +47,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         onClose: @escaping () -> Void
     ) {
         self.current = current
+        self.accessibilityScope = accessibilityScope
         self.icons = icons
         self.choose = choose
         self.perform = perform
@@ -54,6 +57,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         self.onClose = onClose
         super.init()
     }
+
+    var isVisible: Bool { window?.isVisible == true }
 
     /// Opens on `tab`, or on the tab last shown, as macOS settings windows do.
     func show(_ tab: Tab? = nil) {
@@ -66,9 +71,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     }
 
     /// Redraws from `snapshot` only when what it shows changed, so a click in progress isn't lost.
-    func refresh(_ snapshot: Snapshot) {
+    func refresh(_ snapshot: Snapshot, accessibilityScope: AccessibilityScope) {
         guard window?.isVisible == true else { return }
-        let settings = Settings(snapshot, words: words)
+        let settings = Settings(snapshot, words: words, accessibilityScope: accessibilityScope)
         guard settings != shown else { return }
         draw(settings)
     }
@@ -155,7 +160,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         self.tab = tab
         window?.toolbar?.selectedItemIdentifier = tab.identifier
         window?.title = words.title(of: tab)
-        draw(Settings(current(), words: words))
+        draw(Settings(current(), words: words, accessibilityScope: accessibilityScope()))
     }
 
     /// Builds the shown tab, sizes the window to fit it, keeping its top edge, then shows it.
@@ -202,6 +207,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     private func generalPane(_ settings: Settings) -> NSView {
         let websites = settings.websiteChecking
+        let browserRows = settings.browserAccess.map {
+            BrowserAccessRow.view(
+                $0, showDefault: settings.browserAccess.count > 1, spacing: 10,
+                insets: NSEdgeInsets(top: 8, left: 0, bottom: 8, right: 0))
+        }
         return pane([
             block(
                 words.websites,
@@ -211,7 +221,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
                             title: words.checkWebsites, detail: words.checkWebsitesDetail(setInConfig: websites.locked),
                             accessory: toggle(websites)),
                         settings.check(.accessibility))
-                ]),
+                ] + browserRows),
             block(
                 words.nightShift,
                 [

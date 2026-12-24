@@ -271,10 +271,7 @@ final class Tour {
     }
 
     private func fit(_ size: NSSize) {
-        let frame = panel.frame
-        panel.setFrame(
-            NSRect(x: frame.maxX - size.width, y: frame.maxY - size.height, width: size.width, height: size.height),
-            display: true)
+        panel.fit(size)
     }
 
     private func content() -> NSView {
@@ -282,13 +279,10 @@ final class Tour {
         let label = NSTextField.label(stepLabel, size: 11, weight: .semibold, color: .nightcapMoon, width: inner)
         var header: [NSView] = [label, NSView()]
         if step != .end {
-            let endTour = FirstClickButton(title: words.endTour, target: nil, action: nil)
-            endTour.isBordered = false
-            endTour.attributedTitle = NSAttributedString(
-                string: words.endTour,
-                attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor])
-            endTour.onAction { [weak self] in self?.end() }
-            header.append(endTour)
+            header.append(
+                NSButton.link(words.endTour, size: 11, color: .secondaryLabelColor, actsOnFirstClick: true) {
+                    [weak self] in self?.end()
+                })
         }
         let top = NSStackView(.horizontal, header, distribution: .fill)
         label.setContentHuggingPriority(.required, for: .horizontal)
@@ -397,10 +391,6 @@ final class Tour {
 }
 
 /// A plain button that acts on a click into the panel when it isn't key.
-private final class FirstClickButton: NSButton {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
-
 /// The shortcut's keys on a tray, each a raised cap that sinks while the shortcut is held. Holding
 /// them with the mouse works the shortcut as its keys would.
 private final class KeyCaps: NSView {

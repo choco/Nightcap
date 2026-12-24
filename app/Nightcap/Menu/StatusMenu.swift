@@ -8,9 +8,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     /// The core's latest snapshot, which the menu takes as it opens.
     private let current: () -> Snapshot
+    private let accessibilityScope: () -> AccessibilityScope
     private let icons: SiteIcons
     private let words = Wording.system
     private let choose: (Command) -> Void
+    private let allowBrowser: (_ bundleId: String) -> Void
     /// Opens Settings: on the problem's tab for the problem line, on the last tab otherwise.
     private let openSettings: (_ onProblem: Bool) -> Void
     private let onOpen: () -> Void
@@ -71,15 +73,19 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     init(
         _ snapshot: Snapshot,
         current: @escaping () -> Snapshot,
+        accessibilityScope: @escaping () -> AccessibilityScope,
         icons: SiteIcons,
         choose: @escaping (Command) -> Void,
+        allowBrowser: @escaping (_ bundleId: String) -> Void,
         openSettings: @escaping (_ onProblem: Bool) -> Void,
         onOpen: @escaping () -> Void,
         onClose: @escaping () -> Void
     ) {
         self.current = current
+        self.accessibilityScope = accessibilityScope
         self.icons = icons
         self.choose = choose
+        self.allowBrowser = allowBrowser
         self.openSettings = openSettings
         self.onOpen = onOpen
         self.onClose = onClose
@@ -141,7 +147,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     /// The menu `snapshot` decides as it's drawn, with the front app by its name.
     private func decide(_ snapshot: Snapshot) -> Menu {
-        Menu(snapshot, now: Date(), appName: Apps.runningName(of:), words: words)
+        Menu(
+            snapshot, now: Date(), appName: Apps.runningName(of:), words: words,
+            accessibilityScope: accessibilityScope())
     }
 
     private static func strength(in menu: Menu) -> UInt8? {
@@ -299,6 +307,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
                 menu.addItem(strengthItem(value))
             case .row(let row):
                 menu.addItem(rowItem(row))
+            case .allowBrowser(let browser):
+                menu.addItem(allowBrowserItem(browser))
             case .separator:
                 menu.addItem(.separator())
             }
@@ -452,6 +462,20 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func strengthMoved(_ sender: StrengthSlider) {
         let value = UInt8(sender.doubleValue.rounded())
         choose(sender.dragging ? .previewStrength(value) : .strength(value))
+    }
+
+    private func allowBrowserItem(_ browser: Menu.AllowBrowser) -> NSMenuItem {
+        let item = NSMenuItem(title: browser.title, action: #selector(allowBrowserChosen(_:)), keyEquivalent: "")
+        item.image = Self.symbol("globe")
+        Self.showImage(item)
+        item.subtitle = MenuArt.wrapped(browser.subtitle)
+        item.representedObject = browser.bundleId
+        return item
+    }
+
+    @objc private func allowBrowserChosen(_ sender: NSMenuItem) {
+        guard let bundleId = sender.representedObject as? String else { return }
+        allowBrowser(bundleId)
     }
 
     private func menuItem(_ item: Menu.Action) -> NSMenuItem {

@@ -16,7 +16,10 @@ enum StageArt {
         case .byHand: byHand()
         case .apps: apps(strength: strength)
         case .address: address()
-        case .accessibility(let granted): accessibility(granted: granted)
+        case .accessibility(let granted, let perApp, let browser, let bundleId):
+            perApp
+                ? accessibilityPerApp(granted: granted, browser: browser, bundleId: bundleId)
+                : accessibility(granted: granted)
         case .sites: sites(strength: strength)
         case .lastThings(let app): lastThings(app: app, strength: strength)
         case .ready: ready(shortcut: shortcut)
@@ -178,29 +181,33 @@ enum StageArt {
         return view
     }
 
+    /// Draws the System Settings window shell with its Privacy & Security sidebar selected.
+    private static func paintSystemSettingsShell(title: String, titleSize: CGFloat, titleX: CGFloat) {
+        let card = NSRect(x: 0, y: 0, width: 480, height: 164)
+        Paint.lifted { Paint.rounded(card, 10, .nightcapGroup) }
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(roundedRect: card, xRadius: 10, yRadius: 10).addClip()
+        NSColor.nightcapWindow.setFill()
+        NSRect(x: 0, y: 0, width: 136, height: 164).fill()
+        NSColor.nightcapSeparator.setFill()
+        NSRect(x: 136, y: 0, width: 0.5, height: 164).fill()
+        NSGraphicsContext.restoreGraphicsState()
+        Paint.trafficLights(at: NSPoint(x: 12, y: 10), size: 7)
+        for (y, width) in [(30.0, 84.0), (44, 66)] {
+            Paint.rounded(NSRect(x: 16, y: y, width: width, height: 8), 4, .nightcapTile)
+        }
+        let selected = NSRect(x: 10, y: 58, width: 116, height: 18)
+        Paint.rounded(selected, 5, .controlAccentColor)
+        Paint.text(words.privacyAndSecurity, .systemFont(ofSize: 10), .white, at: NSPoint(x: 16, y: 60))
+        Paint.rounded(NSRect(x: 16, y: 84, width: 74, height: 8), 4, .nightcapTile)
+        Paint.text(
+            title, .systemFont(ofSize: titleSize, weight: .semibold), .labelColor, at: NSPoint(x: titleX, y: 12))
+    }
+
     /// System Settings at Accessibility, Nightcap's switch on once it's allowed.
     private static func accessibility(granted: Bool) -> NSView {
         Drawn(NSSize(width: 480, height: 164)) { _ in
-            let card = NSRect(x: 0, y: 0, width: 480, height: 164)
-            Paint.lifted { Paint.rounded(card, 10, .nightcapGroup) }
-            NSGraphicsContext.saveGraphicsState()
-            NSBezierPath(roundedRect: card, xRadius: 10, yRadius: 10).addClip()
-            NSColor.nightcapWindow.setFill()
-            NSRect(x: 0, y: 0, width: 136, height: 164).fill()
-            NSColor.nightcapSeparator.setFill()
-            NSRect(x: 136, y: 0, width: 0.5, height: 164).fill()
-            NSGraphicsContext.restoreGraphicsState()
-            Paint.trafficLights(at: NSPoint(x: 12, y: 10), size: 7)
-            for (y, width) in [(30.0, 84.0), (44, 66)] {
-                Paint.rounded(NSRect(x: 16, y: y, width: width, height: 8), 4, .nightcapTile)
-            }
-            let selected = NSRect(x: 10, y: 58, width: 116, height: 18)
-            Paint.rounded(selected, 5, .controlAccentColor)
-            Paint.text(words.privacyAndSecurity, .systemFont(ofSize: 10), .white, at: NSPoint(x: 16, y: 60))
-            Paint.rounded(NSRect(x: 16, y: 84, width: 74, height: 8), 4, .nightcapTile)
-            Paint.text(
-                words.backToAccessibility, .systemFont(ofSize: 12, weight: .semibold), .labelColor,
-                at: NSPoint(x: 152, y: 12))
+            paintSystemSettingsShell(title: words.backToAccessibility, titleSize: 12, titleX: 152)
             let list = NSRect(x: 152, y: 38, width: 312, height: 74)
             Paint.rounded(list, 7, .clear, stroke: .nightcapSeparator)
             NSApp.applicationIconImage.draw(in: NSRect(x: list.minX + 6, y: list.minY + 6, width: 26, height: 26))
@@ -213,6 +220,86 @@ enum StageArt {
             Paint.rounded(NSRect(x: list.minX + 38, y: list.midY + 15, width: 90, height: 7), 3.5, .nightcapTile)
             Paint.toggle(NSRect(x: list.maxX - 40, y: list.midY + 10, width: 28, height: 16), on: true, faded: true)
         }
+    }
+
+    /// System Settings on macOS 27.3 and later: Privacy & Security › System & App Protection
+    /// Override, showing Nightcap scoped to a chosen browser rather than the whole Mac.
+    private static func accessibilityPerApp(granted: Bool, browser: String?, bundleId: String?) -> NSView {
+        let browserName = browser ?? "Safari"
+        let browserIcon: NSImage? =
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId ?? "com.apple.Safari")
+            .map { Apps.icon(at: $0, side: 20) }
+        let pill = NSRect(x: 382, y: 103, width: 72, height: 18)
+        let view = Drawn(NSSize(width: 480, height: 164)) { _ in
+            paintSystemSettingsShell(title: words.backToSystemAppProtectionOverride, titleSize: 11, titleX: 150)
+
+            // Nightcap's row in System & App Protection Override.
+            let appRow = NSRect(x: 150, y: 34, width: 314, height: 32)
+            Paint.rounded(appRow, 7, .nightcapWindow, stroke: .nightcapSeparator)
+            NSApp.applicationIconImage.draw(in: NSRect(x: appRow.minX + 6, y: appRow.minY + 4, width: 24, height: 24))
+            Paint.text(
+                "Nightcap", .systemFont(ofSize: 11, weight: .medium), .labelColor,
+                at: NSPoint(x: appRow.minX + 36, y: appRow.minY + 9))
+            let badgeText = granted ? words.allowed : words.chooseAppsLabel
+            let badgeFont = NSFont.systemFont(ofSize: 10, weight: .medium)
+            let badgeColor: NSColor = granted ? .nightcapGreen : .nightcapSecondary
+            let badgeWidth = Paint.width(badgeText, badgeFont)
+            if granted {
+                Paint.glyph(
+                    "checkmark.circle.fill", 11, .nightcapGreen,
+                    centredAt: NSPoint(x: appRow.maxX - 18 - badgeWidth, y: appRow.midY))
+            }
+            Paint.text(
+                badgeText, badgeFont, badgeColor,
+                at: NSPoint(x: appRow.maxX - 10 - badgeWidth, y: appRow.minY + 9))
+
+            // Choose Apps card beneath Nightcap, showing the browser set to Always while other
+            // apps stay protected.
+            let sheet = NSRect(x: 150, y: 74, width: 314, height: 78)
+            Paint.rounded(sheet, 7, .clear, stroke: .nightcapSeparator)
+            Paint.text(
+                words.chooseAppsLabel, .systemFont(ofSize: 10, weight: .semibold), .nightcapSecondary,
+                at: NSPoint(x: sheet.minX + 10, y: sheet.minY + 6))
+            let noteFont = NSFont.systemFont(ofSize: 10)
+            let noteWidth = Paint.width(words.notYourWholeMac, noteFont)
+            Paint.text(
+                words.notYourWholeMac, noteFont, .nightcapSecondary,
+                at: NSPoint(x: sheet.maxX - 10 - noteWidth, y: sheet.minY + 6))
+            NSColor.nightcapSeparator.setFill()
+            NSRect(x: sheet.minX, y: sheet.minY + 23, width: sheet.width, height: 0.5).fill()
+
+            let rowY = sheet.minY + 28
+            if let browserIcon {
+                browserIcon.draw(
+                    in: NSRect(x: sheet.minX + 10, y: rowY, width: 20, height: 20), from: .zero,
+                    operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            } else {
+                Paint.rounded(NSRect(x: sheet.minX + 10, y: rowY, width: 20, height: 20), 5, .nightcapTile)
+            }
+            Paint.text(
+                browserName, .systemFont(ofSize: 11, weight: .medium), .labelColor,
+                at: NSPoint(x: sheet.minX + 36, y: rowY + 3))
+            Paint.rounded(
+                pill, 9, granted ? .controlAccentColor : .nightcapControl,
+                stroke: granted ? nil : .nightcapControlBorder)
+            let pillInk: NSColor = granted ? .white : .labelColor
+            Paint.text(
+                words.alwaysChoice, .systemFont(ofSize: 10, weight: .medium),
+                pillInk, centredAt: NSPoint(x: pill.midX - 5, y: pill.midY))
+            Paint.glyph(
+                "chevron.up.chevron.down", 7.5, pillInk,
+                centredAt: NSPoint(x: pill.maxX - 11, y: pill.midY))
+
+            NSColor.nightcapSeparator.setFill()
+            NSRect(x: sheet.minX, y: sheet.minY + 52, width: sheet.width, height: 0.5).fill()
+            Paint.rounded(NSRect(x: sheet.minX + 11, y: sheet.minY + 58, width: 16, height: 14), 4, .nightcapTile)
+            Paint.rounded(NSRect(x: sheet.minX + 36, y: sheet.minY + 62, width: 88, height: 6), 3, .nightcapTile)
+            Paint.rounded(NSRect(x: sheet.maxX - 48, y: sheet.minY + 61, width: 38, height: 8), 4, .nightcapTile)
+        }
+        if !granted {
+            view.addSubview(Ring(around: pill.insetBy(dx: -3, dy: -3), radius: 12))
+        }
+        return view
     }
 
     /// Safari with an ordinary tab in front, then YouTube, in true colour.
@@ -362,6 +449,8 @@ enum StageArt {
                     line(row.title, item, .labelColor, title, middle)
                     Paint.glyph(
                         "chevron.right", 9, .labelColor, centredAt: NSPoint(x: box.maxX - 20, y: box.minY + middle))
+                case .allowBrowser:
+                    break
                 case .separator:
                     NSColor.nightcapSeparator.setFill()
                     NSRect(x: box.minX + 10, y: box.minY + middle, width: box.width - 20, height: 0.5).fill()

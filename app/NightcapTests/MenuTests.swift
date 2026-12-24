@@ -59,6 +59,7 @@ struct MenuTests {
         let kinds = core.menu().entries.map { entry in
             switch entry {
             case .strength: "strength"
+            case .allowBrowser: "allowBrowser"
             case .separator: "—"
             case .row(let row):
                 switch row.place {
@@ -572,5 +573,32 @@ struct MenuTests {
 
     @Test func theMenuLeavesWebsiteCheckingToSettings() throws {
         #expect(try !onByTheSchedule().rows.contains { $0.title == "Check Websites" })
+    }
+
+    @Test func theMenuOffersToAllowAnUnallowedBrowserInFrontOnMacOS273() throws {
+        let safari = BrowserAccess(bundleId: "com.apple.Safari", name: "Safari", allowed: true, isDefault: true)
+        let firefox = BrowserAccess(
+            bundleId: "org.mozilla.firefox", name: "Firefox", allowed: false, isDefault: false)
+        let firefoxAllowed = BrowserAccess(
+            bundleId: "org.mozilla.firefox", name: "Firefox", allowed: true, isDefault: false)
+        let core = try onByTheSchedule(
+            config: "websites = true\n", accessibilityGranted, front("org.mozilla.firefox", browser: true))
+        let names = ["org.mozilla.firefox": "Firefox"]
+
+        let unallowed = Menu(
+            core.snapshot(), now: Date(), appName: { names[$0] }, words: .stagedPerApp,
+            accessibilityScope: .perApp(browsers: [safari, firefox], allApps: false))
+        #expect(
+            unallowed.entries.contains(
+                .allowBrowser(
+                    Menu.AllowBrowser(
+                        bundleId: "org.mozilla.firefox",
+                        title: "Allow Websites in Firefox…",
+                        subtitle: "Nightcap isn’t allowed to read Firefox’s tabs yet"))))
+
+        let allowed = Menu(
+            core.snapshot(), now: Date(), appName: { names[$0] }, words: .stagedPerApp,
+            accessibilityScope: .perApp(browsers: [safari, firefoxAllowed], allApps: false))
+        #expect(!allowed.entries.contains { if case .allowBrowser = $0 { true } else { false } })
     }
 }

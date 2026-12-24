@@ -20,6 +20,9 @@
     "%@ is a folder, not a file" : {
 
     },
+    "%@ is allowed" : {
+
+    },
     "%@ is in both rules.off and rules.on: a domain has one rule" : {
 
     },
@@ -271,13 +274,53 @@
     "Adds %@ and its subdomains." : {
 
     },
+    "All browsers are allowed" : {
+
+    },
+    "Allow %@…" : {
+
+    },
     "Allow Accessibility" : {
 
     },
     "Allow Accessibility…" : {
 
     },
+    "Allow Browsers…" : {
+
+    },
+    "Allow More…" : {
+
+    },
+    "Allow Nightcap for %@" : {
+
+    },
+    "Allow Nightcap for your browsers" : {
+
+    },
     "Allow Notifications…" : {
+
+    },
+    "Allow Websites in %@…" : {
+
+    },
+    "Allow your browsers" : {
+
+    },
+    "Allowed" : {
+
+    },
+    "Allowed for %lld of %lld browsers." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Allowed for %1$lld of %2$lld browsers."
+          }
+        }
+      }
+    },
+    "Allowed for all installed browsers." : {
 
     },
     "Allowed." : {
@@ -311,6 +354,9 @@
 
     },
     "Apps" : {
+
+    },
+    "Ask First" : {
 
     },
     "At sunrise" : {
@@ -372,6 +418,12 @@
     "Broken" : {
 
     },
+    "Browser access" : {
+
+    },
+    "Browser access is allowed." : {
+
+    },
     "By hand" : {
 
     },
@@ -379,6 +431,9 @@
 
     },
     "Cancel" : {
+
+    },
+    "Change each browser from Ask First to Always so macOS doesn’t ask every time you switch tabs." : {
 
     },
     "Change it there." : {
@@ -402,6 +457,9 @@
     "Choose Another App…" : {
 
     },
+    "Choose Apps" : {
+
+    },
     "Choose App…" : {
 
     },
@@ -417,7 +475,22 @@
     "Choose one yourself, or add one later from the menu while it’s in front." : {
 
     },
+    "Choose only the browsers you use in System Settings — Nightcap never needs control of your whole Mac." : {
+
+    },
+    "Choose only the browsers you use so protections stay on for every other app." : {
+
+    },
+    "Choosing %@ alone keeps protections on for every other app." : {
+
+    },
     "Chosen by you" : {
+
+    },
+    "Click + to add browsers, or drag one below straight onto the picker." : {
+
+    },
+    "Click + › Recently Requested, pick Nightcap, then Choose Apps." : {
 
     },
     "Click Allow Accessibility, then Open System Settings when macOS asks." : {
@@ -430,6 +503,12 @@
 
     },
     "Click to see what’s new." : {
+
+    },
+    "Click ⓘ next to Nightcap in System & App Protection Override." : {
+
+    },
+    "Close" : {
 
     },
     "Colour, not brightness" : {
@@ -458,6 +537,12 @@
 
     },
     "Copy" : {
+
+    },
+    "Copy Path" : {
+
+    },
+    "Copy app path for ⌘⇧G in System Settings’ picker" : {
 
     },
     "Copy for config as" : {
@@ -499,6 +584,9 @@
     "Daytime: true colour" : {
 
     },
+    "Default" : {
+
+    },
     "Design" : {
 
     },
@@ -515,6 +603,9 @@
 
     },
     "Don’t Open at Login" : {
+
+    },
+    "Drag here" : {
 
     },
     "Drag the slider to try it on your screen." : {
@@ -851,6 +942,9 @@
     "Needs attention" : {
 
     },
+    "Needs browser access" : {
+
+    },
     "New to Nightcap? The tour shows a rule at work, in about a minute." : {
 
     },
@@ -963,6 +1057,12 @@
     "Nightcap can do the same for websites: Night Shift goes off while a site you choose is in the front tab." : {
 
     },
+    "Nightcap can now read the front tab’s site name in %@." : {
+
+    },
+    "Nightcap can now read the front tab’s site name in your browsers." : {
+
+    },
     "Nightcap can’t follow sunset to sunrise" : {
 
     },
@@ -987,6 +1087,9 @@
     "Nightcap is up here" : {
 
     },
+    "Nightcap isn’t allowed to read %@’s tabs yet" : {
+
+    },
     "Nightcap isn’t allowed to read it." : {
 
     },
@@ -1006,6 +1109,9 @@
 
     },
     "Nightcap opens when you log in." : {
+
+    },
+    "Nightcap reads the front tab’s address for the browsers you allow and keeps only the site’s name, and asks the site for its icon." : {
 
     },
     "Nightcap reads the front tab’s address through Accessibility, which macOS asks you to allow once." : {
@@ -1042,6 +1148,9 @@
     "Nix" : {
 
     },
+    "No browser is allowed, so website checking can’t read the front tab." : {
+
+    },
     "No config file." : {
 
     },
@@ -1054,10 +1163,16 @@
     "No schedule" : {
 
     },
+    "No supported browser was found on this Mac." : {
+
+    },
     "None" : {
 
     },
     "Not Now" : {
+
+    },
+    "Not allowed" : {
 
     },
     "Not installed on this Mac" : {
@@ -1233,6 +1348,9 @@
     "Only everywhere is set for good: an app or a site gets a rule instead." : {
 
     },
+    "Only for your browsers." : {
+
+    },
     "Only the site’s name." : {
 
     },
@@ -1251,6 +1369,9 @@
     "Open Nightcap’s settings to allow it, or to stop checking websites." : {
 
     },
+    "Open Nightcap’s settings to allow your browsers, or to stop checking websites." : {
+
+    },
     "Open Nightcap’s settings to turn Location Services back on, or to keep the schedule off." : {
 
     },
@@ -1260,6 +1381,9 @@
     "Open Notification Settings…" : {
 
     },
+    "Open System Settings…" : {
+
+    },
     "Open at Login" : {
 
     },
@@ -1267,6 +1391,12 @@
 
     },
     "Opening at login is as you set it up, so there’s nothing to accept." : {
+
+    },
+    "Other apps stay protected" : {
+
+    },
+    "Other apps stay protected." : {
 
     },
     "Overrule a rule in Control Center, and Nightcap says so." : {
@@ -1306,6 +1436,9 @@
 
     },
     "Ready" : {
+
+    },
+    "Recently Requested" : {
 
     },
     "Reload" : {
@@ -1644,6 +1777,9 @@
     "Website checking needs Accessibility" : {
 
     },
+    "Website checking needs browser access" : {
+
+    },
     "Website, with its subdomains" : {
 
     },
@@ -1680,6 +1816,12 @@
     "You can add any other site later from the menu while it’s open." : {
 
     },
+    "You can allow more browsers later in Settings." : {
+
+    },
+    "You can allow one later in Settings once it’s installed." : {
+
+    },
     "You can change any of this later in Settings, along with the shortcut." : {
 
     },
@@ -1687,6 +1829,9 @@
 
     },
     "You choose which on the next step." : {
+
+    },
+    "Your browsers — drag onto the picker or copy path" : {
 
     },
     "Your config decides" : {
@@ -1757,6 +1902,9 @@
     "an integer" : {
 
     },
+    "browser access" : {
+
+    },
     "figma.com" : {
 
     },
@@ -1764,6 +1912,12 @@
 
     },
     "macOS asks you to allow it, once." : {
+
+    },
+    "macOS asks you to allow the browsers you use, not your whole Mac." : {
+
+    },
+    "macOS groups this under System & App Protection Override and shows a broad warning." : {
 
     },
     "macOS hasn’t worked out sunrise and sunset, so Nightcap can’t follow the schedule." : {
@@ -1834,6 +1988,9 @@
       }
     },
     "‹ Accessibility" : {
+
+    },
+    "‹ System & App Protection Override" : {
 
     }
   },

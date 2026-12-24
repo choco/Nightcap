@@ -58,8 +58,20 @@ enum SnapshotRenderer {
         // An empty folder, never filled, so sites show the globe whatever this Mac has fetched.
         let icons = SiteIcons(
             directory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), online: false)
+        let sampleBrowsers = [
+            BrowserAccess(bundleId: "com.apple.Safari", name: "Safari", allowed: false, isDefault: true),
+            BrowserAccess(bundleId: "com.google.Chrome", name: "Chrome", allowed: false, isDefault: false),
+        ]
+        let sampleScope: AccessibilityScope =
+            if #available(macOS 27.3, *) {
+                .perApp(browsers: sampleBrowsers, allApps: false)
+            } else {
+                .legacy(granted: false)
+            }
         let window = SettingsWindow(
-            current: { settingsCore.snapshot() }, icons: icons, choose: { _ in },
+            current: { settingsCore.snapshot() },
+            accessibilityScope: { sampleScope },
+            icons: icons, choose: { _ in },
             perform: { _ in },
             checkForUpdates: {}, export: { _ in "" }, takeTour: {}, onClose: {})
         // On macOS 27 a window drawn to PNG shows a search field's own text beside the label
@@ -92,6 +104,7 @@ enum SnapshotRenderer {
                 sun: Sun(sunset: today(18, 41), sunrise: today(7, 52)),
                 now: { evening },
                 shortcut: shortcut,
+                accessibilityScope: sampleScope,
                 askForAccessibility: {}, choose: { _ in }, askForNotifications: {}, onFinish: { _ in })
         }
         let newUser = steps(.off)
@@ -156,6 +169,35 @@ enum SnapshotRenderer {
                     "app-point-out-\(state)-\(appearance).png",
                     SnapshotBackdrop.png(of: content.view, size: content.size))
             }
+            let guide = PermissionGuide(
+                scope: .perApp(browsers: sampleBrowsers, allApps: false),
+                openSystemSettings: {}, onClose: {})
+            let partialBrowsers = [
+                BrowserAccess(bundleId: "com.apple.Safari", name: "Safari", allowed: true, isDefault: true),
+                BrowserAccess(bundleId: "com.google.Chrome", name: "Chrome", allowed: false, isDefault: false),
+            ]
+            let allAllowedBrowsers = [
+                BrowserAccess(bundleId: "com.apple.Safari", name: "Safari", allowed: true, isDefault: true),
+                BrowserAccess(bundleId: "com.google.Chrome", name: "Chrome", allowed: true, isDefault: false),
+            ]
+            write(
+                "app-permission-guide-waiting-\(appearance).png",
+                guide.snapshot(
+                    PermissionGuideFlow(
+                        scope: .perApp(browsers: sampleBrowsers, allApps: false),
+                        targetBundleId: "com.apple.Safari")))
+            write(
+                "app-permission-guide-partial-\(appearance).png",
+                guide.snapshot(
+                    PermissionGuideFlow(
+                        scope: .perApp(browsers: partialBrowsers, allApps: false),
+                        targetBundleId: nil)))
+            write(
+                "app-permission-guide-allowed-\(appearance).png",
+                guide.snapshot(
+                    PermissionGuideFlow(
+                        scope: .perApp(browsers: allAllowedBrowsers, allApps: false),
+                        targetBundleId: nil)))
         }
         for icon in [Menu.Moon.on, .off, .forcedOff] {
             for problems in [false, true] {

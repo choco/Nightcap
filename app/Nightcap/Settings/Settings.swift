@@ -80,6 +80,9 @@ struct Settings: Equatable {
     }
 
     let websiteChecking: Switch
+    /// Per-browser access rows shown under Websites on macOS 27.3 and later while website checking
+    /// is on and access is scoped per browser rather than to all apps (ADR-0012).
+    let browserAccess: [BrowserAccess]
     /// "Open at login", in installs that open themselves at login (ADR-0011).
     let openAtLogin: Switch?
     /// The checks the window shows: Accessibility's while website checking needs it, opening at
@@ -98,15 +101,18 @@ struct Settings: Equatable {
     /// The version of the Nightcap that answers.
     let version: String
 
-    /// Settings as `snapshot` answers its queries.
-    init(_ snapshot: Snapshot, words: Wording) {
+    /// Settings as `snapshot` answers its queries, with `accessibilityScope` on macOS 27.3 and
+    /// later for per-browser status rows.
+    init(_ snapshot: Snapshot, words: Wording, accessibilityScope: AccessibilityScope? = nil) {
         let preferences = snapshot.preferences()
         let answered = snapshot.checks()
         let checks = answered.checks
         let rules = snapshot.rules()
         let websites = preferences.websiteChecking
         let on = websites.state == .on
+        let scope = accessibilityScope ?? .legacy(granted: answered.permissions.accessibility)
         websiteChecking = Switch(on: on, locked: websites.fromConfig, command: .websites(on ? .off : .on))
+        browserAccess = on && scope.isPerApp && !scope.allApps ? scope.browsers : []
         // Registered but waiting for approval counts as on; its check explains the rest.
         openAtLogin =
             snapshot.about().install == .selfManaged
@@ -117,10 +123,20 @@ struct Settings: Equatable {
         let schedule = snapshot.nightShift().schedule
         let configRules = rules.rules.count(where: { $0.rule.setBy == .config })
         self.checks = checks.filter(Self.shows).map { check in
-            let fixes = Self.fixes(for: check.detail, websitesFromConfig: websites.fromConfig, words: words)
+            var fixes = Self.fixes(for: check.detail, websitesFromConfig: websites.fromConfig, words: words)
+            let text: String
+            if case .accessibility(.allowed) = check.detail, scope.isPerApp {
+                let allowedCount = scope.browsers.count(where: \.allowed)
+                text = words.browserAccessSummary(
+                    allowed: allowedCount, total: scope.browsers.count, allApps: scope.allApps)
+                if !scope.allBrowsersAllowed {
+                    fixes.restore = FixButton(title: words.allowMoreBrowsers, fix: .app(.askForAccessibility))
+                }
+            } else {
+                text = words.check(check.detail, schedule: schedule, configRules: configRules)
+            }
             return CheckStatus(
-                kind: check.detail.kind(), state: check.state,
-                text: words.check(check.detail, schedule: schedule, configRules: configRules),
+                kind: check.detail.kind(), state: check.state, text: text,
                 restore: fixes.restore, accept: fixes.accept)
         }
         configPath = snapshot.config().path

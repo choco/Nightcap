@@ -160,7 +160,7 @@ Something the user decided about how Nightcap runs, such as website checking, no
 _Avoid_: wish, preference
 
 **Grant**:
-A permission the user gave Nightcap in System Settings: Accessibility or notifications.
+A permission the user gave Nightcap in System Settings: Accessibility (System & App Protection Override on macOS 27.3 and later) or notifications.
 
 **Check**:
 One thing Nightcap depends on, such as a grant or a valid config file, compared with what the user set up.

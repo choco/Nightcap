@@ -39,7 +39,16 @@ struct Menu: Equatable {
         /// sends `strength`.
         case strength(UInt8)
         case row(PlaceRow)
+        /// Offered when website checking is on and the front browser isn't allowed yet on
+        /// macOS 27.3 and later (ADR-0012).
+        case allowBrowser(AllowBrowser)
         case separator
+    }
+
+    struct AllowBrowser: Equatable {
+        let bundleId: String
+        let title: String
+        let subtitle: String
     }
 
     /// A place row: a submenu that turns one place the other way, everywhere's under the Night
@@ -90,7 +99,10 @@ struct Menu: Equatable {
 extension Menu {
     /// The menu for `snapshot` at `now`, in `words`, which call the front app by `appName`'s
     /// name for its bundle ID, else by the bundle ID.
-    init(_ snapshot: Snapshot, now: Date, appName: (String) -> String?, words: Wording) {
+    init(
+        _ snapshot: Snapshot, now: Date, appName: (String) -> String?, words: Wording,
+        accessibilityScope: AccessibilityScope? = nil
+    ) {
         let nightShift = snapshot.nightShift()
         guard nightShift.state != .unavailable else {
             self.init(
@@ -106,10 +118,24 @@ extension Menu {
         var entries: [Entry] = []
         if let strength = nightShift.strength { entries.append(.strength(strength)) }
         if let row = rows.row(front.everywhere) { entries.append(.row(row)) }
-        // The front app's row, then the front site's under it.
+        // The front app's row, then the front site's under it (or an offer to allow the front
+        // browser on macOS 27.3+ when website checking is on and this browser isn't allowed yet).
         let inFront = front.places.reversed().compactMap(rows.row)
-        if !inFront.isEmpty { entries.append(.separator) }
+        let unallowedBrowser: AllowBrowser? = {
+            guard snapshot.preferences().websiteChecking.state == .on,
+                let scope = accessibilityScope, scope.isPerApp,
+                let bundleId = front.app,
+                let browser = scope.browsers.first(where: { $0.bundleId == bundleId && !$0.allowed })
+            else { return nil }
+            let name = appName(bundleId) ?? browser.name
+            return AllowBrowser(
+                bundleId: bundleId,
+                title: words.allowWebsitesIn(name),
+                subtitle: words.notAllowedToReadTabs(name))
+        }()
+        if !inFront.isEmpty || unallowedBrowser != nil { entries.append(.separator) }
         entries += inFront.map(Entry.row)
+        if let unallowedBrowser { entries.append(.allowBrowser(unallowedBrowser)) }
         self.init(
             moon: Self.moon(front), problemLine: rows.problemLine(),
             nightShift: NightShiftItem(

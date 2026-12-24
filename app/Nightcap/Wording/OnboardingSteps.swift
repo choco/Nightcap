@@ -67,11 +67,20 @@ extension Wording {
                 )
             )
         case (.websites, .accessibility):
-            (
-                text("Allow Accessibility"),
-                text(
-                    "Nightcap reads the front tab’s address through Accessibility, which macOS asks you to allow once.")
-            )
+            perAppAccessibility
+                ? (
+                    text("Allow your browsers"),
+                    text("macOS groups this under System & App Protection Override and shows a broad warning.") + " "
+                        + text(
+                            "Choose only the browsers you use in System Settings — Nightcap never needs control of your whole Mac."
+                        )
+                )
+                : (
+                    text("Allow Accessibility"),
+                    text(
+                        "Nightcap reads the front tab’s address through Accessibility, which macOS asks you to allow once."
+                    )
+                )
         case (.websites, .sites):
             (
                 text("Which websites need true colour?"),
@@ -105,6 +114,9 @@ extension Wording {
         case .chooseApp: text("Choose Another App…")
         case .turnOnWebsites: text("Turn On")
         case .allowAccessibility: text("Allow Accessibility…")
+        case .allowBrowser(let name):
+            if let name { text("Allow \(name)…") } else { text("Allow Browsers…") }
+        case .allowMoreBrowsers: allowMoreBrowsers
         case .waiting: text("Waiting…")
         case .done: text("Done")
         }
@@ -225,17 +237,34 @@ extension Wording {
     /// What the websites step says website checking does, each a few words in bold, then the
     /// rest.
     var websiteFacts: [(symbol: String, lead: String, rest: String)] {
-        [
+        let permissionFact =
+            perAppAccessibility
+            ? (
+                "accessibility", text("Only for your browsers."),
+                text("macOS asks you to allow the browsers you use, not your whole Mac.")
+            )
+            : ("accessibility", text("Through Accessibility."), text("macOS asks you to allow it, once."))
+        return [
             (
                 "globe", text("Safari, Chrome, Firefox and more."),
                 text("Also Edge, Arc, Brave, Dia, Zen and Orion, in the front tab.")
             ),
-            ("accessibility", text("Through Accessibility."), text("macOS asks you to allow it, once.")),
+            permissionFact,
             (
                 "lock", text("Only the site’s name."),
                 text("Like youtube.com; the rest of the address is dropped, and the icon comes from the site.")
             ),
         ]
+    }
+
+    var allowed: String { text("Allowed") }
+    var defaultBrowser: String { text("Default") }
+    var otherAppsStayProtected: String {
+        text("Other apps stay protected.") + " " + text("You can allow more browsers later in Settings.")
+    }
+    var noSupportedBrowsersFound: String {
+        text("No supported browser was found on this Mac.") + " "
+            + text("You can allow one later in Settings once it’s installed.")
     }
 
     /// The Accessibility page's checklist, in order.
@@ -267,7 +296,9 @@ extension Wording {
     // MARK: Ready
 
     var apps: String { text("Apps") }
-    var needsAccessibility: String { text("Needs Accessibility") }
+    var needsAccessibility: String {
+        perAppAccessibility ? text("Needs browser access") : text("Needs Accessibility")
+    }
 
     /// A choice Ready sums up, on or off.
     func onOrOff(_ on: Bool) -> String {

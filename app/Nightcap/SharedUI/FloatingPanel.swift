@@ -41,6 +41,14 @@ final class FloatingPanel: NSPanel {
         ])
     }
 
+    /// Keeps the panel's top right corner where it is as its size changes.
+    func fit(_ size: NSSize) {
+        let frame = self.frame
+        setFrame(
+            NSRect(x: frame.maxX - size.width, y: frame.maxY - size.height, width: size.width, height: size.height),
+            display: true)
+    }
+
     /// At the top right of the main screen, under the menu bar, where the moon is.
     func moveUnderMenuBar() {
         guard let screen = NSScreen.main?.visibleFrame else { return }

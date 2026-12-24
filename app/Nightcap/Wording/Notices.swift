@@ -59,10 +59,15 @@ extension Wording {
 
     /// Website checking without the Accessibility grant.
     var accessibilityNotAllowed: (title: String, body: String) {
-        (
-            text("Website checking needs Accessibility"),
-            text("Open Nightcap’s settings to allow it, or to stop checking websites.")
-        )
+        perAppAccessibility
+            ? (
+                text("Website checking needs browser access"),
+                text("Open Nightcap’s settings to allow your browsers, or to stop checking websites.")
+            )
+            : (
+                text("Website checking needs Accessibility"),
+                text("Open Nightcap’s settings to allow it, or to stop checking websites.")
+            )
     }
 
     /// The login item removed while Nightcap is to open at login.

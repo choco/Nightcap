@@ -63,7 +63,7 @@ extension Wording {
                         Night Shift’s check, as the line under the menu’s problem line lists it among the others, \
                         mid-sentence, with only the line’s first word capitalized: “Night Shift and notifications”.
                         """)
-            case .accessibility: text("Accessibility")
+            case .accessibility: perAppAccessibility ? text("browser access") : text("Accessibility")
             case .notifications: text("notifications")
             case .openAtLogin: text("opening at login")
             case .configFile: text("the config file")
@@ -125,4 +125,14 @@ extension Wording {
     var ok: String { text("OK") }
 
     var takeTheTour: String { text("Take the Tour") }
+
+    /// Shown in the menu when website checking is on and the front browser isn't allowed yet on
+    /// macOS 27.3 and later.
+    func allowWebsitesIn(_ browser: String) -> String {
+        text("Allow Websites in \(browser)…")
+    }
+
+    func notAllowedToReadTabs(_ browser: String) -> String {
+        text("Nightcap isn’t allowed to read \(browser)’s tabs yet")
+    }
 }

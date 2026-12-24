@@ -24,6 +24,12 @@ The tour's own app, Tour Sample, which the user adds a rule for from the menu, a
 **Suggestion**:
 An app or website onboarding offers a rule for, already ticked if it has one: installed apps where colour matters, and websites that need true colour, mostly video streaming.
 
+**Browser access**:
+On macOS 27.3 and later, the per-browser grant under System & App Protection Override that lets Nightcap read a browser's front tab without full-Mac control (ADR-0012). On earlier macOS, the single Accessibility grant.
+
+**Permission guide**:
+The floating panel that stays visible beside System Settings on macOS 27.3 and later while the user allows Nightcap for their browsers, showing all three steps with lookalike visuals and draggable browser rows.
+
 ### Problems
 
 **Fix**:

@@ -28,9 +28,14 @@ extension Wording {
 
     var addressCaption: String { text("Of the whole address, Nightcap keeps only the site’s name.") }
 
-    /// The mock of System Settings at Accessibility.
+    /// The mock of System Settings at Accessibility (macOS 15–27.2) or System & App Protection
+    /// Override (macOS 27.3 and later).
     var privacyAndSecurity: String { text("Privacy & Security") }
     var backToAccessibility: String { text("‹ Accessibility") }
+    var backToSystemAppProtectionOverride: String { text("‹ System & App Protection Override") }
+    var chooseAppsLabel: String { text("Choose Apps") }
+    var alwaysChoice: String { text("Always") }
+    var notYourWholeMac: String { text("Other apps stay protected") }
 
     /// The mock browser's ordinary tab.
     var inbox: String { text("Inbox") }

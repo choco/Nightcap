@@ -445,4 +445,61 @@ struct OnboardingFlowTests {
         flow.go(to: try #require(flow.steps.firstIndex(of: .ready)))
         #expect(flow.footer == OnboardingFlow.Footer(primary: .done))
     }
+
+    @Test func perAppAccessibilityAllowsOneBrowserAndOffersContinueOrMore() throws {
+        let safari = BrowserAccess(bundleId: "com.apple.Safari", name: "Safari", allowed: false, isDefault: true)
+        let chrome = BrowserAccess(bundleId: "com.google.Chrome", name: "Chrome", allowed: false, isDefault: false)
+        let safariAllowed = BrowserAccess(bundleId: "com.apple.Safari", name: "Safari", allowed: true, isDefault: true)
+        let chromeAllowed = BrowserAccess(
+            bundleId: "com.google.Chrome", name: "Chrome", allowed: true, isDefault: false)
+        let staged = try core(accessibility: false)
+        var asks = 0
+        let flow = OnboardingFlow(
+            staged.snapshot(), apps: [imovie], sites: ["figma.com"], words: .stagedPerApp,
+            accessibilityScope: .perApp(browsers: [safari, chrome], allApps: false),
+            askForAccessibility: { asks += 1 }, choose: { _ in }, askForNotifications: {}, onFinish: { _ in })
+
+        flow.go(to: try #require(flow.steps.firstIndex(of: .websites)))
+        flow.perform(.turnOnWebsites)
+        #expect(flow.page == .accessibility)
+        #expect(flow.footer == OnboardingFlow.Footer(secondary: .notNow, primary: .allowBrowser(name: nil)))
+
+        flow.perform(.allowBrowser(name: nil))
+        #expect(asks == 1)
+
+        // Allowing one of two browsers unlocks Continue while still offering Allow More….
+        staged.report(fact: .permissionsChanged(accessibility: true, notifications: .notRequested))
+        flow.refresh(staged.snapshot(), accessibilityScope: .perApp(browsers: [safariAllowed, chrome], allApps: false))
+        #expect(flow.accessibilityGranted)
+        #expect(!flow.grantArrived())
+        #expect(flow.footer == OnboardingFlow.Footer(secondary: .allowMoreBrowsers, primary: .continue))
+
+        // Allowing the remaining browser while still on the page triggers automatic advance.
+        flow.refresh(
+            staged.snapshot(), accessibilityScope: .perApp(browsers: [safariAllowed, chromeAllowed], allApps: false))
+        #expect(flow.grantArrived())
+        #expect(flow.moveOnToSites())
+        #expect(flow.page == .sites)
+
+        // With only one browser allowed, Continue moves straight to the sites grid.
+        let second = OnboardingFlow(
+            staged.snapshot(), apps: [imovie], sites: ["figma.com"], words: .stagedPerApp,
+            accessibilityScope: .perApp(browsers: [safari, chrome], allApps: false),
+            askForAccessibility: {}, choose: { _ in }, askForNotifications: {}, onFinish: { _ in })
+        second.go(to: try #require(second.steps.firstIndex(of: .websites)))
+        second.perform(.turnOnWebsites)
+        second.refresh(
+            staged.snapshot(), accessibilityScope: .perApp(browsers: [safariAllowed, chrome], allApps: false))
+        second.perform(.continue)
+        #expect(second.page == .sites)
+
+        // With no supported browsers installed, onboarding offers Not Now instead of Allow Browsers….
+        let noBrowsers = OnboardingFlow(
+            staged.snapshot(), apps: [imovie], sites: ["figma.com"], words: .stagedPerApp,
+            accessibilityScope: .perApp(browsers: [], allApps: false),
+            askForAccessibility: {}, choose: { _ in }, askForNotifications: {}, onFinish: { _ in })
+        noBrowsers.go(to: try #require(noBrowsers.steps.firstIndex(of: .websites)))
+        noBrowsers.perform(.turnOnWebsites)
+        #expect(noBrowsers.footer == OnboardingFlow.Footer(primary: .notNow))
+    }
 }

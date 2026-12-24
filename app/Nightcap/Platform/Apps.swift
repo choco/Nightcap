@@ -16,6 +16,11 @@ enum Apps {
         NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).first?.localizedName
     }
 
+    /// The app macOS opens HTTPS links with, if one is set.
+    static func defaultBrowserURL() -> URL? {
+        NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!)
+    }
+
     /// The icon of the app at `url`, drawn once at `side` points on a Retina screen, since icons
     /// from an asset catalog fill in lazily, blank until something asks for their pixels.
     static func icon(at url: URL, side: CGFloat) -> NSImage {

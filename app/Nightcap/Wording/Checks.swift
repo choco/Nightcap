@@ -9,9 +9,12 @@ extension Wording {
     func check(_ detail: CheckDetail, schedule: Schedule?, configRules: Int) -> String {
         switch detail {
         case .nightShift(let found): nightShift(found, schedule: schedule)
-        case .accessibility(.allowed): text("Accessibility is allowed.")
+        case .accessibility(.allowed):
+            perAppAccessibility ? text("Browser access is allowed.") : text("Accessibility is allowed.")
         case .accessibility(.notAllowed):
-            text("Accessibility isn’t allowed, so website checking can’t read the front tab.")
+            perAppAccessibility
+                ? text("No browser is allowed, so website checking can’t read the front tab.")
+                : text("Accessibility isn’t allowed, so website checking can’t read the front tab.")
         case .accessibility(.notNeeded): text("Not needed while website checking is off.")
         case .notifications(.allowed): text("Allowed.")
         case .notifications(.switchedOff):
@@ -160,12 +163,15 @@ extension Wording {
     /// The button of one of the app's own fixes.
     func title(of fix: AppFix) -> String {
         switch fix {
-        case .askForAccessibility: text("Allow…")
+        case .askForAccessibility: perAppAccessibility ? text("Allow Browsers…") : text("Allow…")
         case .allowNotifications: text("Allow Notifications…")
         case .openLoginItems: text("Open Login Items…")
         case .openLocationServices: text("Open Location Services…")
         }
     }
+
+    var allowMoreBrowsers: String { text("Allow More…") }
+    var notAllowed: String { text("Not allowed") }
 
     // The buttons of the fixes that are commands.
     var stopCheckingWebsites: String { text("Stop Checking Websites") }
