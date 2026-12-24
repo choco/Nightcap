@@ -60,6 +60,7 @@
 				Notifications/WhatsNew.swift,
 				Onboarding/OnboardingFlow.swift,
 				Onboarding/OnboardingRecord.swift,
+				PermissionGuide/DragLink.swift,
 				PermissionGuide/PermissionGuideFlow.swift,
 				Platform/BrowserAccess.swift,
 				Platform/LoginItemAdapter.swift,

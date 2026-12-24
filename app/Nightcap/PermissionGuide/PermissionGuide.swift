@@ -1,5 +1,6 @@
 import AppKit
 import NightcapCore
+import os
 
 /// A floating panel that stays visible beside System Settings while the user allows Nightcap for
 /// their browsers on macOS 27.3 and later (ADR-0012). Built on `FloatingPanel`, so it floats over
@@ -259,10 +260,11 @@ private final class StepNumber: NSView {
     }
 }
 
-/// Wraps a browser row so dragging anywhere on it (apart from Copy Path) hands its `.app` URL
+/// Wraps a browser row so dragging anywhere on it (apart from Copy Path) hands a link to its `.app`
 /// directly to System Settings' `NSOpenPanel`, jumping the picker straight to that browser without
 /// moving the floating panel.
 private final class DraggableBrowserRow: NSView, NSDraggingSource {
+    private let log = Logger(subsystem: Bundle.main.bundleIdentifier!, category: "permission-guide")
     private let url: URL
     private weak var excludedFromDrag: NSView?
     private var mouseDownPoint: NSPoint?
@@ -312,7 +314,14 @@ private final class DraggableBrowserRow: NSView, NSDraggingSource {
         let current = convert(event.locationInWindow, from: nil)
         guard hypot(current.x - origin.x, current.y - origin.y) >= 3 else { return }
         mouseDownPoint = nil
-        let item = NSDraggingItem(pasteboardWriter: url as NSURL)
+        let link: URL
+        do {
+            link = try DragLink.to(url, in: FileManager.default.temporaryDirectory.appending(path: "Browsers"))
+        } catch {
+            log.error("couldn't link to \(self.url.path) to drag it: \(error)")
+            return
+        }
+        let item = NSDraggingItem(pasteboardWriter: link as NSURL)
         let icon = Apps.icon(at: url, side: 32)
         item.setDraggingFrame(
             NSRect(x: current.x - 16, y: current.y - 16, width: 32, height: 32), contents: icon)
