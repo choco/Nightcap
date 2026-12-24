@@ -13,7 +13,7 @@ private enum Call: Equatable {
     case checkForUpdates
     case scheduleWakeup(Date)
     case cancelWakeup
-    case watch(String, generation: UInt64)
+    case watch(Int32, generation: UInt64)
     case stopWatching
     case askForAccessibility
     case allowNotifications
@@ -50,7 +50,7 @@ private final class Mac: NightShiftWriting, LoginItemRegistering, Updating, Wake
     func checkForUpdates() { record(.checkForUpdates) }
     func schedule(at date: Date) { record(.scheduleWakeup(date)) }
     func cancel() { record(.cancelWakeup) }
-    func watch(bundleId: String, generation: UInt64) { record(.watch(bundleId, generation: generation)) }
+    func watch(pid: Int32, generation: UInt64) { record(.watch(pid, generation: generation)) }
     func stop() { record(.stopWatching) }
     func ask() { record(.askForAccessibility) }
     func allowNotifications() { record(.allowNotifications) }
@@ -114,7 +114,7 @@ struct ExecutorTests {
 
         shell.tell(
             outcome(
-                .watchBrowser(bundleId: "com.apple.Safari", generation: 1),
+                .watchBrowser(pid: browserPid, generation: 1),
                 .setNightShift(enabled: true, tint: fadeOut),
                 .setSchedule(schedule: customHours), .setStrength(value: 40, commit: false),
                 .scheduleWakeup(at: sunrise), .cancelWakeup, .stopWatching, .registerLoginItem,
@@ -123,7 +123,7 @@ struct ExecutorTests {
 
         #expect(
             shell.mac.calls == [
-                .watch("com.apple.Safari", generation: 1), .setNightShift(true, tint: fadeOut),
+                .watch(browserPid, generation: 1), .setNightShift(true, tint: fadeOut),
                 .setSchedule(customHours),
                 .setStrength(40, commit: false), .scheduleWakeup(sunrise), .cancelWakeup, .stopWatching,
                 .registerLoginItem, .unregisterLoginItem, .startUpdater,
@@ -207,7 +207,7 @@ struct ExecutorTests {
     /// The redraw asks as AppDelegate's does, from each change's snapshot: the latest alone, with
     /// website checking off again, would hide the turn on.
     @Test func aTurnOnAndATurnOffQueuedTogetherStillAskForAccessibilityOnceForTheOn() async throws {
-        let core = try atNoon(permissions(false, .granted))
+        let core = try atNoon(permissions(.only([]), .granted))
         let shell = FakeShell(core)
         let executor = shell.executor
         var ask = AccessibilityAsk(core.snapshot())
@@ -259,12 +259,12 @@ struct ExecutorTests {
                 accessibilityGranted, reported(true), front("com.figma.Desktop"),
                 written(false, at: "2026-10-16T23:00:00+02:00"),
                 front("com.apple.Safari", browser: true)))
-        shell.tell(outcome(.watchBrowser(bundleId: "com.apple.Safari", generation: 1)))
+        shell.tell(outcome(.watchBrowser(pid: browserPid, generation: 1)))
 
         shell.executor.stop()
 
         let carriedOut: [Call] = [
-            .watch("com.apple.Safari", generation: 1), .redraw, .stopWatching,
+            .watch(browserPid, generation: 1), .redraw, .stopWatching,
             .setNightShift(true, tint: nil), .redraw,
         ]
         #expect(shell.mac.calls == carriedOut)

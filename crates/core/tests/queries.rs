@@ -8,18 +8,18 @@ mod common;
 use jiff::SignedDuration;
 use nightcap_core::{AppCommand, Fact, Scenario, Staged, SwitchedBy};
 use nightcap_protocol::{
-    About, AccessibilityDetail, Answer, Check, CheckDetail, CheckState, Checks, Command,
-    ConfigState, Decision, ExportFormat, Front, Inherited, Install, Lasting, Length, ListedRule,
-    LoginItem, NightShift, NightShiftState, NotSelfManaged, NotificationPermission, OnOff,
-    Permissions, Place, PlaceInFront, Preferences, Query, Reason, ResetTo, Rules, Schedule,
-    TrialState, WebsiteChecking,
+    About, AccessibilityDetail, AllowedBrowsers, Answer, Check, CheckDetail, CheckState, Checks,
+    Command, ConfigState, Decision, ExportFormat, Front, FrontWatch, Inherited, Install, Lasting,
+    Length, ListedRule, LoginItem, NightShift, NightShiftState, NotSelfManaged,
+    NotificationPermission, OnOff, Permissions, Place, PlaceInFront, Preferences, Query, Reason,
+    ResetTo, Rules, Schedule, TrialState, WebsiteChecking,
 };
 
 use common::{
     FIGMA_OFF, accessibility_granted, activate_browser, activate_browser_event, activate_event,
     ad_hoc, add_rule, adopted, app_rule, ask, at, begin_trial, custom_hours, domain_rule,
     figma_app, forced, host_event, listed, mail, minutes, noon, off_by_the_schedule,
-    on_by_the_schedule, on_figma, permissions, report_zurich_sun, reported, send, set, until,
+    on_by_the_schedule, on_figma, only, permissions, report_zurich_sun, reported, send, set, until,
     until_turn, written, yours,
 };
 
@@ -160,7 +160,7 @@ fn front_answers_the_app_the_site_and_what_decides_there() {
         staged.core().snapshot().front(),
         Front {
             app: Some("com.apple.Safari".parse().unwrap()),
-            watching: true,
+            watch: FrontWatch::Watching,
             host: Some("www.figma.com".to_owned()),
             site: Some("figma.com".parse().unwrap()),
             decision: Decision {
@@ -225,7 +225,7 @@ fn front_answers_no_site_while_website_checking_is_off() {
     let front = staged.core().snapshot().front();
 
     assert_eq!(front.app, Some("com.apple.Safari".parse().unwrap()));
-    assert!(!front.watching);
+    assert_eq!(front.watch, FrontWatch::NotNeeded);
     assert_eq!((front.host, front.site), (None, None));
     assert_eq!(
         front.decision.reasons,
@@ -265,6 +265,7 @@ fn front_answers_a_snoozed_rule_under_the_rule_that_decides() {
 fn front_answers_what_a_site_that_says_nothing_inherits_from_its_browser() {
     let staged = on_by_the_schedule()
         .config("websites = true\n[rules.off]\napp = [\"com.apple.Safari\"]\n")
+        .then(accessibility_granted())
         .then(activate_browser_event("com.apple.Safari"))
         .then(host_event(1, "www.example.com"))
         .stage()
@@ -397,7 +398,10 @@ fn config_answers_the_default_lengths_without_a_file() {
 #[test]
 fn preferences_answer_the_users_choices() {
     let staged = noon()
-        .then(permissions(true, NotificationPermission::Granted))
+        .then(permissions(
+            AllowedBrowsers::AllApps,
+            NotificationPermission::Granted,
+        ))
         .then(Command::Websites(OnOff::On))
         .stage()
         .unwrap();
@@ -431,7 +435,7 @@ fn preferences_answer_website_checking_as_the_config_sets_it() {
 fn checks_answer_each_check_and_the_grants_behind_them() {
     let staged = noon()
         .config("websites = true\n")
-        .then(permissions(false, NotificationPermission::Denied))
+        .then(permissions(only(&[]), NotificationPermission::Denied))
         .stage()
         .unwrap();
 
@@ -447,7 +451,7 @@ fn checks_answer_each_check_and_the_grants_behind_them() {
     assert_eq!(
         permissions,
         Permissions {
-            accessibility: false,
+            browsers: only(&[]),
             notifications: NotificationPermission::Denied,
             login_item: None,
         }
@@ -461,7 +465,7 @@ fn checks_answer_the_grants_and_the_login_item_once_reported() {
     assert_eq!(
         staged.core().snapshot().checks().permissions,
         Permissions {
-            accessibility: false,
+            browsers: only(&[]),
             notifications: NotificationPermission::NotRequested,
             login_item: None,
         }
@@ -475,7 +479,7 @@ fn checks_answer_the_grants_and_the_login_item_once_reported() {
     assert_eq!(
         staged.core().snapshot().checks().permissions,
         Permissions {
-            accessibility: true,
+            browsers: AllowedBrowsers::AllApps,
             notifications: NotificationPermission::Granted,
             login_item: Some(LoginItem::RequiresApproval),
         }
@@ -539,6 +543,7 @@ fn front_answers_what_a_reset_restores_without_changing_the_snapshot() {
         (
             on_by_the_schedule()
                 .config("websites = true\n[rules.off]\napp = [\"com.apple.Safari\"]\n")
+                .then(accessibility_granted())
                 .then(activate_browser_event("com.apple.Safari"))
                 .then(host_event(1, "example.com"))
                 .then(set(

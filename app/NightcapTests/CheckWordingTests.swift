@@ -18,8 +18,8 @@ func selfManaged(_ item: LoginItem, _ steps: Step...) throws -> Core {
 }
 
 /// Accessibility and notifications as macOS reports them.
-func permissions(_ accessibility: Bool, _ notifications: NotificationPermission) -> Step {
-    .fact(.permissionsChanged(accessibility: accessibility, notifications: notifications))
+func permissions(_ browsers: AllowedBrowsers, _ notifications: NotificationPermission) -> Step {
+    .fact(.permissionsChanged(browsers: browsers, notifications: notifications))
 }
 
 /// Night Shift as CoreBrightness reports it while macOS has sunset to sunrise set aside.
@@ -43,20 +43,23 @@ private func check(_ core: Core, _ kind: CheckKind, in words: Wording = .staged)
     let schedule = snapshot.nightShift().schedule
     let configRules = snapshot.rules().rules.count(where: { $0.rule.setBy == .config })
     return snapshot.checks().checks.first { $0.detail.kind() == kind }.map {
-        ($0.state, words.check($0.detail, schedule: schedule, configRules: configRules))
+        (
+            $0.state,
+            words.check($0.detail, schedule: schedule, configRules: configRules, browsers: (allowed: 0, installed: 0))
+        )
     }
 }
 
 /// What a check found, in English, from its detail alone: for the details a staged core can't
 /// report, none of which needs the schedule or the config's rules.
 private func worded(_ detail: CheckDetail) -> String {
-    Wording.staged.check(detail, schedule: nil, configRules: 0)
+    Wording.staged.check(detail, schedule: nil, configRules: 0, browsers: (allowed: 0, installed: 0))
 }
 
 /// What each check found, in the words Settings shows it in, from a staged core's checks.
 struct CheckWordingTests {
     @Test func accessibilityIsAProblemOnlyWhileWebsiteCheckingIsOn() throws {
-        let core = try atNoon(permissions(false, .granted))
+        let core = try atNoon(permissions(.only([]), .granted))
         #expect(check(core, .accessibility)! == (.off, "Not needed while website checking is off."))
 
         core.send(command: .websites(.on))
@@ -64,18 +67,18 @@ struct CheckWordingTests {
             check(core, .accessibility)!
                 == (.drifted, "Accessibility isn’t allowed, so website checking can’t read the front tab."))
 
-        core.report(fact: .permissionsChanged(accessibility: true, notifications: .granted))
+        core.report(fact: .permissionsChanged(browsers: .allApps, notifications: .granted))
         #expect(check(core, .accessibility)! == (.ok, "Accessibility is allowed."))
     }
 
     @Test func notificationsSwitchedOffAfterBeingAllowedAreAProblem() throws {
-        let core = try atNoon(permissions(true, .denied))
+        let core = try atNoon(permissions(.allApps, .denied))
         #expect(check(core, .notifications)! == (.off, "Notifications are off."))
 
-        core.report(fact: .permissionsChanged(accessibility: true, notifications: .granted))
+        core.report(fact: .permissionsChanged(browsers: .allApps, notifications: .granted))
         #expect(check(core, .notifications)! == (.ok, "Allowed."))
 
-        core.report(fact: .permissionsChanged(accessibility: true, notifications: .denied))
+        core.report(fact: .permissionsChanged(browsers: .allApps, notifications: .denied))
         #expect(
             check(core, .notifications)!
                 == (.drifted, "Notifications were allowed, but they’re switched off in System Settings."))

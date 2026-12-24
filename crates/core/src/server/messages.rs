@@ -8,7 +8,8 @@ use std::time::SystemTime;
 
 use jiff::Timestamp;
 use nightcap_protocol::{
-    Done, LoginItem, NotificationPermission, OnOff, Place, Refusal, RuleIdentity, Schedule,
+    AllowedBrowsers, Done, LoginItem, NotificationPermission, OnOff, Place, Refusal, RuleIdentity,
+    Schedule,
 };
 
 use crate::{Snapshot, TintPoint};
@@ -17,11 +18,11 @@ use crate::{Snapshot, TintPoint};
 #[derive(Debug, uniffi::Enum)]
 pub enum Fact {
     Launched,
-    /// An app came to the front; some processes have no bundle ID. `is_browser` says whether
-    /// it's in the shell's browser list, so its host can be watched.
+    /// An app came to the front; some processes have no bundle ID. `browser_pid` is its process
+    /// where it's in the shell's browser list, so its host can be watched.
     AppActivated {
         bundle_id: Option<String>,
-        is_browser: bool,
+        browser_pid: Option<i32>,
     },
     /// The watched browser's host, read under `generation`; None when the read failed or timed
     /// out, which leaves only app rules.
@@ -33,9 +34,12 @@ pub enum Fact {
     LoginItemChanged {
         item: LoginItem,
     },
+    /// The browsers macOS lets Nightcap read, and notifications: None until the shell first reads
+    /// them, which takes it longer than the browsers. The shell reports the browsers before the
+    /// first app in front, so that the core can tell at once whether to watch it.
     PermissionsChanged {
-        accessibility: bool,
-        notifications: NotificationPermission,
+        browsers: AllowedBrowsers,
+        notifications: Option<NotificationPermission>,
     },
     /// Night Shift as CoreBrightness reports it. Custom hours must be valid times of day.
     StatusChanged {
@@ -110,9 +114,10 @@ pub enum Effect {
     StartUpdater,
     /// Starts Sparkle's own check, as if the user had asked for one.
     CheckForUpdates,
-    /// Watches this browser's host, replacing any earlier watch; reports carry `generation`.
+    /// Watches the host of the browser running as `pid`, which macOS lets Nightcap read, replacing
+    /// any earlier watch; reports carry `generation`.
     WatchBrowser {
-        bundle_id: String,
+        pid: i32,
         generation: u64,
     },
     StopWatching,

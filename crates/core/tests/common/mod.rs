@@ -14,9 +14,9 @@
 use jiff::{SignedDuration, Timestamp};
 use nightcap_core::{AppCommand, Effect, Fact, File, Outcome, Scenario, Staged, SwitchedBy};
 use nightcap_protocol::{
-    Answer, Check, CheckDetail, CheckKind, CheckState, Command, Front, Lasting, Length, ListedRule,
-    NotificationPermission, OnOff, Payload, Place, PlaceInFront, Query, Refusal, Request, Response,
-    Rule, RuleIdentity, Rules, Schedule, SetBy, TimeOfDay,
+    AllowedBrowsers, Answer, Check, CheckDetail, CheckKind, CheckState, Command, Front, Lasting,
+    Length, ListedRule, NotificationPermission, OnOff, Payload, Place, PlaceInFront, Query,
+    Refusal, Request, Response, Rule, RuleIdentity, Rules, Schedule, SetBy, TimeOfDay,
 };
 
 /// A config whose one rule keeps Figma off.
@@ -276,7 +276,7 @@ pub(crate) fn activate(staged: &Staged, bundle_id: &str) -> Vec<Effect> {
 pub(crate) fn activate_event(bundle_id: &str) -> Fact {
     Fact::AppActivated {
         bundle_id: Some(bundle_id.to_owned()),
-        is_browser: false,
+        browser_pid: None,
     }
 }
 
@@ -284,11 +284,25 @@ pub(crate) fn activate_browser(staged: &Staged, bundle_id: &str) -> Vec<Effect> 
     staged.report(activate_browser_event(bundle_id)).effects
 }
 
-/// A browser comes to the front.
+/// A browser comes to the front, running as `pid_of` has it.
 pub(crate) fn activate_browser_event(bundle_id: &str) -> Fact {
+    activate_instance_event(bundle_id, pid_of(bundle_id))
+}
+
+/// The instance of a browser that runs as `pid` comes to the front.
+pub(crate) fn activate_instance_event(bundle_id: &str, pid: i32) -> Fact {
     Fact::AppActivated {
         bundle_id: Some(bundle_id.to_owned()),
-        is_browser: true,
+        browser_pid: Some(pid),
+    }
+}
+
+/// The process each browser the tests bring to the front runs as.
+fn pid_of(bundle_id: &str) -> i32 {
+    match bundle_id {
+        "com.apple.Safari" => 501,
+        "com.google.Chrome" => 502,
+        other => panic!("no process for {other}"),
     }
 }
 
@@ -305,22 +319,32 @@ pub(crate) fn host_event(generation: u64, host: &str) -> Fact {
 }
 
 pub(crate) fn accessibility_granted() -> Fact {
+    permissions(AllowedBrowsers::AllApps, NotificationPermission::Granted)
+}
+
+pub(crate) fn permissions(
+    browsers: AllowedBrowsers,
+    notifications: NotificationPermission,
+) -> Fact {
     Fact::PermissionsChanged {
-        accessibility: true,
-        notifications: NotificationPermission::Granted,
+        browsers,
+        notifications: Some(notifications),
     }
 }
 
-pub(crate) fn permissions(accessibility: bool, notifications: NotificationPermission) -> Fact {
-    Fact::PermissionsChanged {
-        accessibility,
-        notifications,
-    }
+/// macOS lets Nightcap read these browsers alone.
+pub(crate) fn only(bundle_ids: &[&str]) -> AllowedBrowsers {
+    AllowedBrowsers::Only(
+        (bundle_ids.iter())
+            .map(|bundle_id| bundle_id.parse().unwrap())
+            .collect(),
+    )
 }
 
+/// The browser, running as `pid_of` has it, is watched.
 pub(crate) fn watch(bundle_id: &str, generation: u64) -> Effect {
     Effect::WatchBrowser {
-        bundle_id: bundle_id.to_owned(),
+        pid: pid_of(bundle_id),
         generation,
     }
 }

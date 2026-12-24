@@ -4,7 +4,7 @@ import Testing
 
 /// Settings as `core` answers its queries, in English with a 24-hour clock.
 private func settings(_ core: Core) -> Settings {
-    Settings(core.snapshot(), words: .staged)
+    Settings(core.snapshot(), installedBrowsers: [], words: .staged)
 }
 
 private func fix(_ title: String, _ fix: Settings.Fix) -> Settings.FixButton {
@@ -26,7 +26,7 @@ struct SettingsTests {
     }
 
     @Test func accessibilityGoesUnmentionedWhileWebsiteCheckingDoesntNeedIt() throws {
-        let core = try atNoon(permissions(false, .granted))
+        let core = try atNoon(permissions(.only([]), .granted))
         #expect(settings(core).check(.accessibility) == nil)
 
         core.send(command: .websites(.on))
@@ -34,7 +34,7 @@ struct SettingsTests {
     }
 
     @Test func settingsOfferToAllowAccessibilityOrStopCheckingWebsites() throws {
-        let core = try atNoon(config: "", permissions(false, .granted), .command(.websites(.on)))
+        let core = try atNoon(config: "", permissions(.only([]), .granted), .command(.websites(.on)))
 
         #expect(
             settings(core).check(.accessibility)
@@ -49,7 +49,7 @@ struct SettingsTests {
     }
 
     @Test func onlyTheConfigStopsTheWebsiteCheckingItTurnedOn() throws {
-        let core = try atNoon(config: "websites = true\n", permissions(false, .granted))
+        let core = try atNoon(config: "websites = true\n", permissions(.only([]), .granted))
 
         let accessibility = try #require(settings(core).check(.accessibility))
         #expect(accessibility.restore == fix("Allow…", .app(.askForAccessibility)))
@@ -57,40 +57,45 @@ struct SettingsTests {
     }
 
     @Test func settingsShowPerBrowserAccessRowsOnMacOS273() throws {
-        let safari = BrowserAccess(bundleId: "com.apple.Safari", name: "Safari", allowed: true, isDefault: true)
-        let chrome = BrowserAccess(bundleId: "com.google.Chrome", name: "Chrome", allowed: false, isDefault: false)
-        let chromeAllowed = BrowserAccess(
-            bundleId: "com.google.Chrome", name: "Chrome", allowed: true, isDefault: false)
-        let core = try atNoon(config: "", permissions(true, .granted), .command(.websites(.on)))
+        let safari = InstalledBrowser(bundleId: "com.apple.Safari", name: "Safari", isDefault: true)
+        let chrome = InstalledBrowser(bundleId: "com.google.Chrome", name: "Chrome", isDefault: false)
+        let core = try atNoon(config: "", .command(.websites(.on)))
+        let shown = { (browsers: AllowedBrowsers) in
+            core.report(fact: .permissionsChanged(browsers: browsers, notifications: .granted))
+            return Settings(core.snapshot(), installedBrowsers: [safari, chrome], words: .stagedPerApp)
+        }
 
-        let partial = Settings(
-            core.snapshot(), words: .stagedPerApp,
-            accessibilityScope: .perApp(browsers: [safari, chrome], allApps: false))
-        #expect(partial.browserAccess == [safari, chrome])
-        #expect(partial.check(.accessibility)?.text == "Allowed for 1 of 2 browsers.")
-        #expect(partial.check(.accessibility)?.restore == fix("Allow More…", .app(.askForAccessibility)))
+        let none = shown(.only([]))
+        #expect(none.browserAccess.map(\.allowed) == [false, false])
+        #expect(none.check(.accessibility)?.state == .drifted)
+        #expect(none.check(.accessibility)?.restore == fix("Allow Browsers…", .app(.askForAccessibility)))
 
-        let all = Settings(
-            core.snapshot(), words: .stagedPerApp,
-            accessibilityScope: .perApp(browsers: [safari, chromeAllowed], allApps: false))
+        let partial = shown(.only([safari.bundleId]))
+        #expect(
+            partial.browserAccess == [
+                BrowserAccess(browser: safari, allowed: true), BrowserAccess(browser: chrome, allowed: false),
+            ])
+        #expect(
+            partial.check(.accessibility)
+                == Settings.CheckStatus(
+                    kind: .accessibility, state: .ok, text: "Allowed for 1 of 2 browsers.",
+                    restore: fix("Allow More…", .app(.askForAccessibility)), accept: nil))
+
+        let all = shown(.only([safari.bundleId, chrome.bundleId]))
         #expect(all.check(.accessibility)?.text == "Allowed for all installed browsers.")
         #expect(all.check(.accessibility)?.restore == nil)
 
-        let global = Settings(
-            core.snapshot(), words: .stagedPerApp,
-            accessibilityScope: .perApp(browsers: [safari, chrome], allApps: true))
-        #expect(global.browserAccess.isEmpty)
-        #expect(global.check(.accessibility)?.text == "Allowed for all installed browsers.")
+        let wholeMac = shown(.allApps)
+        #expect(wholeMac.browserAccess.isEmpty)
+        #expect(wholeMac.check(.accessibility)?.text == "Allowed for all installed browsers.")
+        #expect(wholeMac.check(.accessibility)?.restore == nil)
 
         core.send(command: .websites(.off))
-        let off = Settings(
-            core.snapshot(), words: .stagedPerApp,
-            accessibilityScope: .perApp(browsers: [safari, chrome], allApps: false))
-        #expect(off.browserAccess.isEmpty)
+        #expect(shown(.only([safari.bundleId])).browserAccess.isEmpty)
     }
 
     @Test func settingsOfferToAllowNotificationsOrKeepThemOff() throws {
-        let core = try atNoon(permissions(true, .granted), permissions(true, .denied))
+        let core = try atNoon(permissions(.allApps, .granted), permissions(.allApps, .denied))
 
         #expect(
             settings(core).check(.notifications)
@@ -363,8 +368,8 @@ struct SettingsTests {
         #expect(!settings(broken).hasProblem(in: .general))
 
         let both = try atNoon(
-            config: "[rules.off]\ndomian = [\"figma.com\"]\n", reported(false, .off), permissions(true, .granted),
-            permissions(true, .denied))
+            config: "[rules.off]\ndomian = [\"figma.com\"]\n", reported(false, .off), permissions(.allApps, .granted),
+            permissions(.allApps, .denied))
         #expect(Settings.tab(for: both.snapshot().checks().checks) == .general)
         #expect(settings(both).hasProblem(in: .general))
     }

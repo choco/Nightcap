@@ -359,7 +359,8 @@ struct MenuTests {
             },
             {
                 try onByTheSchedule(
-                    config: safariOff, front("com.apple.Safari", browser: true), host("example.com"),
+                    config: safariOff, accessibilityGranted, front("com.apple.Safari", browser: true),
+                    host("example.com"),
                     .command(.set(place: .domain("example.com"), state: .on, length: minutes(30))))
             },
             {
@@ -441,7 +442,8 @@ struct MenuTests {
     }
 
     @Test func theSiteRowIsTheTabDomainOrTheMostSpecificCoveringRules() throws {
-        let core = try onByTheSchedule(config: "websites = true\n", front("com.apple.Safari", browser: true))
+        let core = try onByTheSchedule(
+            config: "websites = true\n", accessibilityGranted, front("com.apple.Safari", browser: true))
         core.reportHost("docs.figma.com")
         #expect(siteTitle(core.siteRow) == ("Turn Off at This Site", "docs.figma.com"))
         #expect(core.siteRow?.timePickerTitle == "Turn Off at docs.figma.com")
@@ -476,7 +478,7 @@ struct MenuTests {
     @Test func aSiteInABrowserKeptOffTurnsNightShiftOnThere() throws {
         let core = try onByTheSchedule(
             config: "websites = true\n[rules.off]\napp = [\"com.apple.Safari\"]\n",
-            front("com.apple.Safari", browser: true),
+            accessibilityGranted, front("com.apple.Safari", browser: true),
             host("example.com"))
         #expect(core.snapshot().front().decision.state == .off)
 
@@ -502,17 +504,17 @@ struct MenuTests {
         let line = { (title: String, subtitle: String) in Menu.ProblemLine(title: title, subtitle: subtitle) }
 
         #expect(core.menu().problemLine == nil)
-        core.report(fact: .permissionsChanged(accessibility: false, notifications: .granted))
+        core.report(fact: .permissionsChanged(browsers: .only([]), notifications: .granted))
         #expect(core.menu().problemLine == line("1 Thing Needs Attention…", "Accessibility"))
-        core.report(fact: .permissionsChanged(accessibility: false, notifications: .denied))
+        core.report(fact: .permissionsChanged(browsers: .only([]), notifications: .denied))
         #expect(core.menu().problemLine == line("2 Things Need Attention…", "Accessibility and notifications"))
-        core.report(fact: .permissionsChanged(accessibility: true, notifications: .granted))
+        core.report(fact: .permissionsChanged(browsers: .allApps, notifications: .granted))
         #expect(core.menu().problemLine == nil)
     }
 
     /// The menu bar draws the icon alone while the menu is closed.
     @Test func theIconIsTheMenusMoonAndProblemDot() throws {
-        let problem = Step.fact(.permissionsChanged(accessibility: false, notifications: .granted))
+        let problem = Step.fact(.permissionsChanged(browsers: .only([]), notifications: .granted))
         let cores = try [
             onByTheSchedule(), offByTheSchedule(), forced(),
             staged("2026-10-16T12:00:00+02:00", config: "websites = true\n", reported(false, .off), problem),
@@ -576,29 +578,31 @@ struct MenuTests {
     }
 
     @Test func theMenuOffersToAllowAnUnallowedBrowserInFrontOnMacOS273() throws {
-        let safari = BrowserAccess(bundleId: "com.apple.Safari", name: "Safari", allowed: true, isDefault: true)
-        let firefox = BrowserAccess(
-            bundleId: "org.mozilla.firefox", name: "Firefox", allowed: false, isDefault: false)
-        let firefoxAllowed = BrowserAccess(
-            bundleId: "org.mozilla.firefox", name: "Firefox", allowed: true, isDefault: false)
         let core = try onByTheSchedule(
-            config: "websites = true\n", accessibilityGranted, front("org.mozilla.firefox", browser: true))
-        let names = ["org.mozilla.firefox": "Firefox"]
+            config: "websites = true\n", permissions(.only(["com.apple.Safari"]), .granted),
+            front("org.mozilla.firefox", browser: true))
+        let offers = { (words: Wording) in
+            Menu(core.snapshot(), now: Date(), appName: { _ in "Firefox" }, words: words).entries.compactMap { entry in
+                if case .allowBrowser(let offer) = entry { offer } else { nil }
+            }
+        }
 
-        let unallowed = Menu(
-            core.snapshot(), now: Date(), appName: { names[$0] }, words: .stagedPerApp,
-            accessibilityScope: .perApp(browsers: [safari, firefox], allApps: false))
         #expect(
-            unallowed.entries.contains(
-                .allowBrowser(
-                    Menu.AllowBrowser(
-                        bundleId: "org.mozilla.firefox",
-                        title: "Allow Websites in Firefox…",
-                        subtitle: "Nightcap isn’t allowed to read Firefox’s tabs yet"))))
+            offers(.stagedPerApp) == [
+                Menu.AllowBrowser(
+                    bundleId: "org.mozilla.firefox",
+                    title: "Allow Websites in Firefox…",
+                    subtitle: "Nightcap isn’t allowed to read Firefox’s tabs yet")
+            ])
+        #expect(offers(.staged).isEmpty)
 
-        let allowed = Menu(
-            core.snapshot(), now: Date(), appName: { names[$0] }, words: .stagedPerApp,
-            accessibilityScope: .perApp(browsers: [safari, firefoxAllowed], allApps: false))
-        #expect(!allowed.entries.contains { if case .allowBrowser = $0 { true } else { false } })
+        core.bringToFront("com.apple.Safari", browser: true)
+        #expect(offers(.stagedPerApp).isEmpty)
+
+        core.bringToFront("org.mozilla.firefox", browser: true)
+        core.report(
+            fact: .permissionsChanged(
+                browsers: .only(["com.apple.Safari", "org.mozilla.firefox"]), notifications: .granted))
+        #expect(offers(.stagedPerApp).isEmpty)
     }
 }

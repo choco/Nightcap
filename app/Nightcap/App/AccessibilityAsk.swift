@@ -1,7 +1,7 @@
 import NightcapCore
 
 /// When the app asks for Accessibility, which website checking needs (ADR-0012): as the snapshot
-/// after an outcome shows website checking turned on without the grant, whoever turned it on,
+/// after an outcome shows website checking turned on with no browser allowed, whoever turned it on,
 /// Settings or the CLI. Website checking the config sets, at launch or on a reload, isn't asked
 /// for, nor the website checking onboarding turns on as it finishes, whose own page offers the
 /// grant.
@@ -30,7 +30,7 @@ struct AccessibilityAsk {
         guard before == .off, chosen != .off else { return false }
         let onboardings = awaitingOnboarding
         awaitingOnboarding = false
-        return chosen == .on && !onboardings && !snapshot.checks().permissions.accessibility
+        return chosen == .on && !onboardings && !snapshot.checks().permissions.browsers.allowsAny()
     }
 
     private static func chosen(in snapshot: Snapshot) -> OnOff? {

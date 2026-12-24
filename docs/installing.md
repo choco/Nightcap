@@ -80,7 +80,7 @@ nightcap reload --wait 5s
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "nightcap": { "version": "1.2.0", "install": "self_managed" },
   "night_shift": {
     "state": "on",
@@ -92,6 +92,7 @@ nightcap reload --wait 5s
   },
   "front": {
     "app": "com.figma.Desktop",
+    "watch": "not_needed",
     "site": null,
     "decision": {
       "state": "on",
@@ -142,7 +143,7 @@ Times are RFC 3339, in UTC. A place is written as the CLI's arguments take one: 
 
 | Field | What it says |
 |---|---|
-| `schema` | The version of this JSON: 1. |
+| `schema` | The version of this JSON: 2. |
 | `nightcap.version` | The running Nightcap's version. |
 | `nightcap.install` | `self_managed`: it updates itself, and opens at login if the user chose it. `managed`: its installer updates and starts it. `dev_build`: a dev build, which does neither. |
 | `night_shift.state` | Night Shift as macOS last reported it: `on`, `off`, or `unavailable` on a Mac without it. |
@@ -151,6 +152,7 @@ Times are RFC 3339, in UTC. A place is written as the CLI's arguments take one: 
 | `night_shift.scheduled` | What the schedule says now, `on` or `off`; null while the schedule, or the sunrise and sunset it follows, aren't known. |
 | `night_shift.next_on`, `night_shift.next_off` | When the schedule next turns Night Shift on, and off; null while no such turn is coming, or its sunrise and sunset aren't known. |
 | `front.app` | The frontmost app's bundle ID; null when it has none. |
+| `front.watch` | Whether Nightcap reads the app in front, a browser, for its site: `watching`; `not_allowed`, with website checking on but no permission to read that browser, so no site's rule applies in it; or `not_needed`, where it isn't a browser Nightcap reads or website checking is off. |
 | `front.site` | The site in front while website checking reads the front tab: the domain of the most specific rule that covers it, else the tab's own domain short of `www.`; else null. |
 | `front.decision.state` | What Night Shift should be now, `on` or `off`, which the app makes it within a moment; null while nothing decides it yet. |
 | `front.decision.place` | Where it's decided: the site in front, the front app, or `everywhere`. |

@@ -153,8 +153,8 @@ final class Executor {
             wakeups.schedule(at: at)
         case .cancelWakeup:
             wakeups.cancel()
-        case .watchBrowser(let bundleId, let generation):
-            browser.watch(bundleId: bundleId, generation: generation)
+        case .watchBrowser(let pid, let generation):
+            browser.watch(pid: pid, generation: generation)
         case .stopWatching:
             browser.stop()
         case .adopted(_, let snoozed, let state, let until):
@@ -207,8 +207,9 @@ protocol BrowserWatching {
     /// The host last read under the current watch, which is logged only as Night Shift changes
     /// (ADR-0009).
     var host: String? { get }
-    /// Replaces any earlier watch; each read is reported under `generation`.
-    func watch(bundleId: String, generation: UInt64)
+    /// Watches the browser running as `pid`, replacing any earlier watch; each read is reported under
+    /// `generation`.
+    func watch(pid: Int32, generation: UInt64)
     func stop()
 }
 

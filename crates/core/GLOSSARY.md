@@ -109,7 +109,7 @@ Whether Nightcap reads the front browser's host, which domain rules need. Off un
 _Avoid_: website monitoring, site tracking
 
 **Watch**:
-Nightcap reading one browser's host while it's in front, which website checking allows whatever the browser's own place says, since a site in it decides over it. Nothing is watched once Nightcap has released its forces on the way out.
+Nightcap reading one browser's host, by its running process, while it's in front, which website checking allows whatever the browser's own place says, since a site in it decides over it. A browser macOS doesn't let Nightcap read isn't watched, and what's in front says so. Nothing is watched once Nightcap has released its forces on the way out.
 
 **Browser list**:
 The browsers Nightcap knows how to watch.
@@ -160,7 +160,7 @@ Something the user decided about how Nightcap runs, such as website checking, no
 _Avoid_: wish, preference
 
 **Grant**:
-A permission the user gave Nightcap in System Settings: Accessibility (System & App Protection Override on macOS 27.3 and later) or notifications.
+A permission the user gave Nightcap in System Settings: Accessibility, for all apps or, on macOS 27.3 and later under System & App Protection Override, for the browsers the user chose alone; or notifications.
 
 **Check**:
 One thing Nightcap depends on, such as a grant or a valid config file, compared with what the user set up.

@@ -248,9 +248,9 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use nightcap_protocol::{
-        Answer, Command, Decision, Done, ExportFormat, Front, Hello, HelloMessage, HelloReply,
-        IoFailure, NightShift, NotificationPermission, OnOff, PROTOCOL_VERSION, Payload, Place,
-        PlaceInFront, Query, Request, Response,
+        AllowedBrowsers, Answer, Command, Decision, Done, ExportFormat, Front, FrontWatch, Hello,
+        HelloMessage, HelloReply, IoFailure, NightShift, NotificationPermission, OnOff,
+        PROTOCOL_VERSION, Payload, Place, PlaceInFront, Query, Request, Response,
     };
 
     use super::{LONGEST_LINE, Timed, bind, converse, read_line, serve};
@@ -595,7 +595,7 @@ mod tests {
             **front,
             Front {
                 app: None,
-                watching: false,
+                watch: FrontWatch::NotNeeded,
                 host: None,
                 site: None,
                 decision: Decision {
@@ -629,8 +629,8 @@ mod tests {
         let socket = socket_in(&dir);
         let (core, outcomes) = served_core(&socket);
         core.report(Fact::PermissionsChanged {
-            accessibility: false,
-            notifications: NotificationPermission::Granted,
+            browsers: AllowedBrowsers::Only(Vec::new()),
+            notifications: Some(NotificationPermission::Granted),
         });
         outcomes.recv_timeout(Duration::from_secs(5)).unwrap();
         let queries = || Request::Queries(vec![Query::Preferences, Query::Checks]);

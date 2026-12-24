@@ -8,8 +8,8 @@ mod set;
 
 use jiff::{SignedDuration, Timestamp};
 use nightcap_protocol::{
-    BundleId, Decision, Front, Lasting, Length, OnOff, Place, Reason, Refusal, Rule, RuleAdded,
-    RuleIdentity, SetBy, TrialState,
+    BundleId, Decision, Front, FrontWatch, Lasting, Length, OnOff, Place, Reason, Refusal, Rule,
+    RuleAdded, RuleIdentity, SetBy, TrialState,
 };
 
 pub(crate) use kept::KeptRule;
@@ -304,13 +304,13 @@ impl Rules {
         self.resolve(world).everywhere_says()
     }
 
-    /// What's in front, as `front()` answers it, with whether a browser is `watching`: each
+    /// What's in front, as `front()` answers it, with how the `watch` on it stands: each
     /// place in front with its rules and what they sit on, its own say, else the one it inherits
     /// from the first place after it that says something, else Night Shift as last reported.
     /// The site is the most specific domain with a rule covering the host, else the tab domain
     /// (ADR-0017), while website checking knows the host.
-    pub(crate) fn front(&self, world: &World<'_>, watching: bool) -> Front {
-        self.resolve(world).front(watching)
+    pub(crate) fn front(&self, world: &World<'_>, watch: FrontWatch) -> Front {
+        self.resolve(world).front(watch)
     }
 
     fn resolve(&self, world: &World<'_>) -> Resolution<'_> {
@@ -636,7 +636,7 @@ mod tests {
         ];
 
         for (places, lent, site, deciding, reasons) in cases {
-            let front = places.front(&lent.world(), false);
+            let front = places.front(&lent.world(), FrontWatch::NotNeeded);
             assert_eq!(front.site, site.map(|site| site.parse().unwrap()));
             assert_eq!(places.decide(&lent.world()), front.decision);
             assert_eq!(
@@ -651,11 +651,16 @@ mod tests {
         let unscheduled = Lent::unscheduled(NIGHT);
         let nothing = places(Vec::new(), Vec::new());
         assert_eq!(
-            nothing.front(&unscheduled.world(), false).everywhere.gives,
+            nothing
+                .front(&unscheduled.world(), FrontWatch::NotNeeded)
+                .everywhere
+                .gives,
             OnOff::On
         );
         let day = Lent::at(DAY);
-        let everywhere = standing_in.front(&day.world(), false).everywhere;
+        let everywhere = standing_in
+            .front(&day.world(), FrontWatch::NotNeeded)
+            .everywhere;
         assert_eq!(everywhere.base, Some(Reason::StandIn));
     }
 
@@ -933,7 +938,7 @@ mod tests {
                     places.begin_trial(true);
                     places.switch(OnOff::Off, &world);
                 }
-                let before = places.front(&world, false).everywhere;
+                let before = places.front(&world, FrontWatch::NotNeeded).everywhere;
                 let to = before.gives.other();
 
                 places.switch(to, &world);
@@ -950,7 +955,7 @@ mod tests {
                     None if before.base.as_ref().map(Reason::says) == Some(to) => Vec::new(),
                     None => vec![yours(Place::Everywhere, to, Length::Indefinite)],
                 };
-                let after = places.front(&world, false).everywhere;
+                let after = places.front(&world, FrontWatch::NotNeeded).everywhere;
                 assert_eq!(rules_of(&after), left, "{rules:?}");
                 assert_eq!(after.gives, to, "{rules:?}");
             }

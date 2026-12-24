@@ -5,12 +5,18 @@ import NightcapCore
 /// the fixes it offers, and what's wrong with one of Nightcap's files.
 extension Wording {
     /// What a check found, in a sentence, with Night Shift's schedule and the number of config
-    /// rules as the same snapshot answers them: "Valid, with 1 rule."
-    func check(_ detail: CheckDetail, schedule: Schedule?, configRules: Int) -> String {
+    /// rules as the same snapshot answers them, "Valid, with 1 rule.", and how many of the
+    /// supported browsers on this Mac it allows: "Allowed for 1 of 2 browsers."
+    func check(
+        _ detail: CheckDetail, schedule: Schedule?, configRules: Int, browsers: (allowed: Int, installed: Int)
+    ) -> String {
         switch detail {
         case .nightShift(let found): nightShift(found, schedule: schedule)
         case .accessibility(.allowed):
-            perAppAccessibility ? text("Browser access is allowed.") : text("Accessibility is allowed.")
+            perAppAccessibility ? allBrowsersAllowed : text("Accessibility is allowed.")
+        case .accessibility(.chosenBrowsers):
+            browsers.allowed == browsers.installed
+                ? allBrowsersAllowed : text("Allowed for \(browsers.allowed) of \(browsers.installed) browsers.")
         case .accessibility(.notAllowed):
             perAppAccessibility
                 ? text("No browser is allowed, so website checking can’t read the front tab.")
@@ -33,6 +39,8 @@ extension Wording {
         case .adHocRules(.off(let error)): text("Ad-hoc rules are off: \(located(error)).")
         }
     }
+
+    private var allBrowsersAllowed: String { text("Allowed for all installed browsers.") }
 
     /// Night Shift's check, with its schedule's hours in the user's clock.
     private func nightShift(_ found: NightShiftDetail, schedule: Schedule?) -> String {

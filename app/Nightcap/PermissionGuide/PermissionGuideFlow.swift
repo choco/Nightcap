@@ -1,3 +1,5 @@
+import NightcapCore
+
 /// The floating permission guide's state and copy decisions on macOS 27.3 and later, apart from
 /// its AppKit drawing (ADR-0012).
 struct PermissionGuideFlow: Equatable {
@@ -8,17 +10,19 @@ struct PermissionGuideFlow: Equatable {
     }
 
     private(set) var targetBundleId: String?
-    private(set) var scope: AccessibilityScope
+    private var grants: BrowserGrants
 
-    init(scope: AccessibilityScope, targetBundleId: String? = nil) {
-        self.scope = scope
+    /// The guide for the grants as `snapshot` has them, with `installedBrowsers`, the supported
+    /// browsers on this Mac.
+    init(_ snapshot: Snapshot, installedBrowsers: [InstalledBrowser], targetBundleId: String? = nil) {
+        grants = BrowserGrants(snapshot, installed: installedBrowsers)
         self.targetBundleId = targetBundleId
     }
 
     /// The browser the guide was opened for, if a specific one was targeted (such as from the menu).
     var targetBrowser: BrowserAccess? {
         guard let targetBundleId else { return nil }
-        return scope.browsers.first { $0.bundleId == targetBundleId }
+        return grants.browsers.first { $0.bundleId == targetBundleId }
     }
 
     /// The targeted browser while it still needs permission.
@@ -29,7 +33,7 @@ struct PermissionGuideFlow: Equatable {
 
     /// Installed browsers shown in the guide's drag-and-copy helper, with a targeted browser first.
     var browsers: [BrowserAccess] {
-        var list = scope.browsers
+        var list = grants.browsers
         if let targetBundleId, let index = list.firstIndex(where: { $0.bundleId == targetBundleId }), index > 0 {
             let focused = list.remove(at: index)
             list.insert(focused, at: 0)
@@ -45,21 +49,21 @@ struct PermissionGuideFlow: Equatable {
     /// True once the targeted browser (when opened for one) or every installed supported browser
     /// is allowed, or all apps are.
     var isComplete: Bool {
-        if let targetBundleId {
-            return scope.isAllowed(targetBundleId)
+        if targetBundleId != nil {
+            return grants.allApps || targetBrowser?.allowed == true
         }
-        return scope.allBrowsersAllowed
+        return grants.allBrowsersAllowed
     }
 
     /// True once Done can finish the guide: either complete, or at least one browser is allowed.
     var canFinish: Bool {
-        isComplete || scope.granted
+        isComplete || grants.granted
     }
 
     /// True once at least one browser is allowed, so Nightcap already appears in System Settings'
     /// list with an ⓘ button rather than only under + › Recently Requested.
     var alreadyInList: Bool {
-        scope.granted
+        grants.granted
     }
 
     private var singleBrowserName: String? {
@@ -92,8 +96,8 @@ struct PermissionGuideFlow: Equatable {
         return words.permissionGuideReassurance(browser: focusedBrowser?.name ?? singleBrowserName)
     }
 
-    mutating func update(scope: AccessibilityScope) {
-        self.scope = scope
+    mutating func update(_ snapshot: Snapshot, installedBrowsers: [InstalledBrowser]) {
+        grants = BrowserGrants(snapshot, installed: installedBrowsers)
     }
 
     mutating func retarget(_ bundleId: String?) {

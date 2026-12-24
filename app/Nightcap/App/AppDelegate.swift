@@ -27,7 +27,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusMenu: StatusMenu?
     private var settingsWindow: SettingsWindow?
     private var permissionGuide: PermissionGuide?
-    private var browserWatch: BrowserWatch?
     private let siteIcons = SiteIcons()
     private var onboarding: Onboarding?
     private var shortcut: Shortcut?
@@ -74,19 +73,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         siteIcons.deleteOld()
         let loginItem = LoginItemAdapter { [weak self] item in self?.reporter?.reportLoginItem(item) }
         let reporter = Reporter(core: core, nightShift: nightShift, accessibility: accessibility, loginItem: loginItem)
-        let browserWatch = BrowserWatch(
-            isAllowed: { [weak self] bundleId in self?.accessibility.scope.isAllowed(bundleId) ?? false },
-            onHost: { generation, host in reporter.reportHost(generation: generation, host: host) })
         let executor = Executor(
             core: core, inbox: inbox, nightShift: nightShift, loginItem: loginItem, updater: updater,
             wakeups: WakeupTimer { reporter.wakeupCameDue() },
-            browser: browserWatch,
+            browser: BrowserWatch { generation, host in reporter.reportHost(generation: generation, host: host) },
             accessibility: self,
             notifications: reporter, systemSettings: SystemSettings(),
             telling: notifications)
         self.core = core
         self.reporter = reporter
-        self.browserWatch = browserWatch
         self.executor = executor
         accessibilityAsk = AccessibilityAsk(core.snapshot())
         let onboardingRecord = onboardingRecord
@@ -190,10 +185,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The default browser's name, for the tour's site step, while website checking can watch
     /// it, as `snapshot` has it.
     private func tourBrowser(_ snapshot: Snapshot) -> String? {
-        guard snapshot.preferences().websiteChecking.state == .on, snapshot.checks().permissions.accessibility,
+        guard snapshot.preferences().websiteChecking.state == .on,
             let url = Apps.defaultBrowserURL(),
             let bundleId = Bundle(url: url)?.bundleIdentifier, BrowserWatcher.browsers.contains(bundleId),
-            accessibility.scope.isAllowed(bundleId)
+            snapshot.checks().permissions.browsers.allows(bundleId: bundleId)
         else { return nil }
         return Apps.name(at: url)
     }
@@ -210,7 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             now: { Date() },
             shortcut: KeyboardShortcuts.getShortcut(for: .nightShift),
-            accessibilityScope: accessibility.scope,
+            installedBrowsers: { [accessibility] in accessibility.installed },
             askForAccessibility: { [weak self] in self?.askForAccessibility(bundleId: nil) },
             onLeaveAccessibility: { [weak self] in self?.permissionGuide?.close() },
             choose: { command in executor.send(command) },
@@ -241,7 +236,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusMenu = StatusMenu(
             snapshot,
             current: { core.snapshot() },
-            accessibilityScope: { [weak self] in self?.accessibility.scope ?? .legacy(granted: false) },
             icons: siteIcons,
             choose: { command in executor.send(command) },
             allowBrowser: { [weak self] bundleId in self?.askForAccessibility(bundleId: bundleId) },
@@ -261,7 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func makeSettingsWindow(core: Core, reporter: Reporter, executor: Executor) -> SettingsWindow {
         SettingsWindow(
             current: { core.snapshot() },
-            accessibilityScope: { [weak self] in self?.accessibility.scope ?? .legacy(granted: false) },
+            installedBrowsers: { [accessibility] in accessibility.installed },
             icons: siteIcons,
             choose: { command in executor.send(command) },
             perform: { fix in executor.perform(fix) },
@@ -330,9 +324,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             reporter.askForNotifications()
         }
         statusMenu?.refresh(snapshot)
-        settingsWindow?.refresh(snapshot, accessibilityScope: accessibility.scope)
-        onboarding?.refresh(snapshot, accessibilityScope: accessibility.scope)
-        permissionGuide?.refresh(accessibility.scope)
+        settingsWindow?.refresh(snapshot)
+        onboarding?.refresh(snapshot)
+        permissionGuide?.refresh(snapshot)
         tour?.refresh(snapshot)
     }
 
@@ -341,31 +335,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// protections for the whole Mac (ADR-0012).
     private func askForAccessibility(bundleId: String?) {
         accessibility.ask(for: bundleId)
-        guard accessibility.scope.isPerApp else { return }
+        guard #available(macOS 27.3, *), let core else { return }
+        let snapshot = core.snapshot()
         let guide =
             permissionGuide
             ?? PermissionGuide(
-                scope: accessibility.scope,
-                targetBundleId: bundleId,
+                snapshot,
+                installedBrowsers: { [accessibility] in accessibility.installed },
                 openSystemSettings: { SystemSettings().open(.accessibility) },
                 onClose: { [weak self] in
                     self?.permissionGuide = nil
                     self?.updatePermissionPolling()
                 })
         permissionGuide = guide
-        guide.show(scope: accessibility.scope, targetBundleId: bundleId)
+        guide.show(snapshot, targetBundleId: bundleId)
         updatePermissionPolling()
     }
 
+    /// A grant reaches the windows in the outcome its report leads to. An installed browser is no
+    /// fact of the core's, so the windows that list them redraw here too.
     private func accessibilityChanged() {
-        browserWatch?.recheck()
-        Task { await reporter?.reportSystemState() }
-        permissionGuide?.refresh(accessibility.scope)
-        if let snapshot = core?.snapshot() {
-            statusMenu?.refresh(snapshot)
-            settingsWindow?.refresh(snapshot, accessibilityScope: accessibility.scope)
-            onboarding?.refresh(snapshot, accessibilityScope: accessibility.scope)
-        }
+        reporter?.reportBrowsers()
+        guard let snapshot = core?.snapshot() else { return }
+        settingsWindow?.refresh(snapshot)
+        onboarding?.refresh(snapshot)
+        permissionGuide?.refresh(snapshot)
     }
 
     private func updatePermissionPolling() {

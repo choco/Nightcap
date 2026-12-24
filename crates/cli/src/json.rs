@@ -12,7 +12,7 @@ use crate::client::Report;
 use crate::wording;
 
 /// The schema's version, which every change to what `--json` prints raises.
-const SCHEMA: u32 = 1;
+const SCHEMA: u32 = 2;
 
 /// What `nightcap status --json` prints.
 #[derive(Debug, Serialize)]
@@ -142,6 +142,9 @@ fn schedule(schedule: protocol::Schedule) -> String {
 #[derive(Debug, Serialize)]
 struct Front {
     app: Option<protocol::BundleId>,
+    /// Whether Nightcap reads the app in front, a browser, for its site: `not_needed`, `watching`
+    /// or `not_allowed`.
+    watch: protocol::FrontWatch,
     site: Option<protocol::Domain>,
     decision: Decision,
 }
@@ -150,6 +153,7 @@ impl From<&protocol::Front> for Front {
     fn from(front: &protocol::Front) -> Self {
         Self {
             app: front.app.clone(),
+            watch: front.watch,
             site: front.site.clone(),
             decision: Decision::from(&front.decision),
         }
@@ -305,8 +309,8 @@ impl From<&protocol::Check> for Problem {
 mod tests {
     use nightcap_core::{AppCommand, Fact, Scenario, SwitchedBy};
     use nightcap_protocol::{
-        BundleId, CheckKind, CheckState, Command, Domain, Lasting, NotificationPermission, Place,
-        Schedule, TimeOfDay, TrialState, WebsiteChecking,
+        AllowedBrowsers, BundleId, CheckKind, CheckState, Command, Domain, FrontWatch, Lasting,
+        NotificationPermission, Place, Schedule, TimeOfDay, TrialState, WebsiteChecking,
     };
     use serde_json::{Value, json, to_value};
 
@@ -346,7 +350,7 @@ mod tests {
             .config("[rules.off]\napp = [\"com.figma.Desktop\"]\n")
             .then(Fact::AppActivated {
                 bundle_id: Some("com.figma.Desktop".to_owned()),
-                is_browser: false,
+                browser_pid: None,
             })
             .then(reported(false))
     }
@@ -402,7 +406,7 @@ mod tests {
         assert_eq!(
             status(snoozed),
             r#"{
-  "schema": 1,
+  "schema": 2,
   "nightcap": {
     "version": "1.2.0",
     "install": "managed"
@@ -417,6 +421,7 @@ mod tests {
   },
   "front": {
     "app": "com.figma.Desktop",
+    "watch": "not_needed",
     "site": null,
     "decision": {
       "state": "on",
@@ -475,15 +480,15 @@ mod tests {
         let invalid = on_by_the_schedule()
             .config("[night_shift]\nstrength = 101\n")
             .then(Fact::PermissionsChanged {
-                accessibility: false,
-                notifications: NotificationPermission::Granted,
+                browsers: AllowedBrowsers::Only(Vec::new()),
+                notifications: Some(NotificationPermission::Granted),
             })
             .then(Command::Websites(OnOff::On));
 
         assert_eq!(
             status(invalid),
             r#"{
-  "schema": 1,
+  "schema": 2,
   "nightcap": {
     "version": "1.2.0",
     "install": "managed"
@@ -498,6 +503,7 @@ mod tests {
   },
   "front": {
     "app": null,
+    "watch": "not_needed",
     "site": null,
     "decision": {
       "state": "on",
@@ -536,6 +542,34 @@ mod tests {
     }
 
     #[test]
+    fn a_front_browser_that_cannot_be_read_is_told_apart_from_one_with_no_site() {
+        let front = |bundle_id: &str| {
+            let safari_alone = on_by_the_schedule()
+                .config("websites = true\n")
+                .then(Fact::PermissionsChanged {
+                    browsers: AllowedBrowsers::Only(vec!["com.apple.Safari".parse().unwrap()]),
+                    notifications: Some(NotificationPermission::Granted),
+                })
+                .then(Fact::AppActivated {
+                    bundle_id: Some(bundle_id.to_owned()),
+                    browser_pid: Some(501),
+                });
+            let printed = status_value(safari_alone);
+            assert_eq!(printed["needs_attention"], json!([]));
+            (
+                printed["front"]["watch"].clone(),
+                printed["front"]["site"].clone(),
+            )
+        };
+
+        assert_eq!(front("com.apple.Safari"), (json!("watching"), json!(null)));
+        assert_eq!(
+            front("com.google.Chrome"),
+            (json!("not_allowed"), json!(null))
+        );
+    }
+
+    #[test]
     fn the_tour_says_it_runs_and_decides_while_it_stands_in() {
         let tour = Scenario::at("2026-10-16T12:00:00+02:00".parse().unwrap())
             .then(reported(false))
@@ -570,6 +604,9 @@ mod tests {
             (to_value(CheckKind::OpenAtLogin), json!("open_at_login")),
             (to_value(CheckKind::ConfigFile), json!("config_file")),
             (to_value(CheckKind::AdHocRules), json!("ad_hoc_rules")),
+            (to_value(FrontWatch::NotNeeded), json!("not_needed")),
+            (to_value(FrontWatch::Watching), json!("watching")),
+            (to_value(FrontWatch::NotAllowed), json!("not_allowed")),
             (to_value(CheckState::Drifted), json!("drifted")),
             (to_value(CheckState::Broken), json!("broken")),
             (to_value(figma), json!("com.figma.Desktop")),
@@ -606,7 +643,7 @@ mod tests {
         assert_eq!(
             printed(snoozed, |report| Rules::from(&report.rules.rules[..])),
             r#"{
-  "schema": 1,
+  "schema": 2,
   "rules": [
     {
       "place": "app:com.figma.Desktop",

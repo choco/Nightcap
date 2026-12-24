@@ -100,8 +100,7 @@ extension Menu {
     /// The menu for `snapshot` at `now`, in `words`, which call the front app by `appName`'s
     /// name for its bundle ID, else by the bundle ID.
     init(
-        _ snapshot: Snapshot, now: Date, appName: (String) -> String?, words: Wording,
-        accessibilityScope: AccessibilityScope? = nil
+        _ snapshot: Snapshot, now: Date, appName: (String) -> String?, words: Wording
     ) {
         let nightShift = snapshot.nightShift()
         guard nightShift.state != .unavailable else {
@@ -122,12 +121,8 @@ extension Menu {
         // browser on macOS 27.3+ when website checking is on and this browser isn't allowed yet).
         let inFront = front.places.reversed().compactMap(rows.row)
         let unallowedBrowser: AllowBrowser? = {
-            guard snapshot.preferences().websiteChecking.state == .on,
-                let scope = accessibilityScope, scope.isPerApp,
-                let bundleId = front.app,
-                let browser = scope.browsers.first(where: { $0.bundleId == bundleId && !$0.allowed })
-            else { return nil }
-            let name = appName(bundleId) ?? browser.name
+            guard words.perAppAccessibility, front.watch == .notAllowed, let bundleId = front.app else { return nil }
+            let name = appName(bundleId) ?? bundleId
             return AllowBrowser(
                 bundleId: bundleId,
                 title: words.allowWebsitesIn(name),

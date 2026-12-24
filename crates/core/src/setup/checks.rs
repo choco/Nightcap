@@ -4,9 +4,9 @@
 
 use jiff::{SignedDuration, Timestamp};
 use nightcap_protocol::{
-    AccessibilityDetail, AdHocRulesDetail, Check, CheckDetail, CheckState, ConfigFileDetail,
-    Install, LoginItem, NightShift, NightShiftDetail, NotificationPermission, NotificationsDetail,
-    OpenAtLoginDetail,
+    AccessibilityDetail, AdHocRulesDetail, AllowedBrowsers, Check, CheckDetail, CheckState,
+    ConfigFileDetail, Install, LoginItem, NightShift, NightShiftDetail, NotificationPermission,
+    NotificationsDetail, OpenAtLoginDetail,
 };
 
 use crate::server::state::Inner;
@@ -34,18 +34,23 @@ impl Inner {
                 NightShiftDetail::Available
             },
         )];
-        // Nothing is said about the permissions until the shell first reports them.
-        if let Some(granted) = self.setup.accessibility {
+        // Nothing is said about a permission until the shell first reports it.
+        if let Some(browsers) = &self.setup.browsers {
             found.push(CheckDetail::Accessibility(
-                match (self.facts.website_checking(), granted) {
+                match (self.facts.website_checking(), browsers) {
                     (false, _) => AccessibilityDetail::NotNeeded,
-                    (true, true) => AccessibilityDetail::Allowed,
-                    (true, false) => AccessibilityDetail::NotAllowed,
+                    (true, AllowedBrowsers::AllApps) => AccessibilityDetail::Allowed,
+                    (true, browsers) if browsers.allows_any() => {
+                        AccessibilityDetail::ChosenBrowsers
+                    }
+                    (true, AllowedBrowsers::Only(_)) => AccessibilityDetail::NotAllowed,
                 },
             ));
+        }
+        if let Some(notifications) = self.setup.notifications {
             found.push(CheckDetail::Notifications(
                 match (
-                    self.setup.notifications == NotificationPermission::Granted,
+                    notifications == NotificationPermission::Granted,
                     self.setup.notifications_wanted,
                 ) {
                     (true, _) => NotificationsDetail::Allowed,
@@ -90,13 +95,17 @@ impl Inner {
 }
 
 /// Where what a check found leaves it: drift is what the user set up that stopped working, and
-/// broken what can only be fixed. The CLI's `check()` (`crates/cli/src/wording.rs`) words only
-/// the details this makes problems, and Swift's `Notice(problem:)` only those the app announces,
-/// so moving a detail into a problem here means adding it there.
+/// broken what can only be fixed. Accessibility for some browsers alone is the user's own choice,
+/// so it's no problem, whichever browser is in front (ADR-0012). The CLI's `check()`
+/// (`crates/cli/src/wording.rs`) words only the details this makes problems, and Swift's
+/// `Notice(problem:)` only those the app announces, so moving a detail into a problem here means
+/// adding it there.
 fn state(detail: &CheckDetail) -> CheckState {
     match detail {
         CheckDetail::NightShift(NightShiftDetail::Available)
-        | CheckDetail::Accessibility(AccessibilityDetail::Allowed)
+        | CheckDetail::Accessibility(
+            AccessibilityDetail::Allowed | AccessibilityDetail::ChosenBrowsers,
+        )
         | CheckDetail::Notifications(NotificationsDetail::Allowed)
         | CheckDetail::OpenAtLogin(OpenAtLoginDetail::Opens)
         | CheckDetail::ConfigFile(ConfigFileDetail::Valid)

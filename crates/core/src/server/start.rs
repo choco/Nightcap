@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use jiff::tz::TimeZone;
-use nightcap_protocol::{Install, Instance, NightShift, NotSelfManaged, NotificationPermission};
+use nightcap_protocol::{Install, Instance, NightShift, NotSelfManaged};
 
 use crate::clock::Clock;
 use crate::rules::{Context, Rules};
@@ -78,8 +78,8 @@ impl Inner {
             wakeup: None,
             watching: Watching::default(),
             setup: SetupState {
-                accessibility: None,
-                notifications: NotificationPermission::NotRequested,
+                browsers: None,
+                notifications: None,
                 notifications_wanted: persisted.notifications_wanted,
                 login_item: None,
                 open_at_login: persisted.open_at_login,

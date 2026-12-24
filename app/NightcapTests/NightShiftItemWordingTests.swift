@@ -32,7 +32,8 @@ struct NightShiftItemWordingTests {
         let app = try onByTheSchedule(
             front("com.apple.mail"), .command(.set(place: mailApp, state: .off, length: minutes(30))))
         let site = try onByTheSchedule(
-            config: "websites = true\n", front("com.apple.Safari", browser: true), host("example.com"),
+            config: "websites = true\n", accessibilityGranted, front("com.apple.Safari", browser: true),
+            host("example.com"),
             .command(.set(place: .domain("example.com"), state: .off, length: minutes(30))))
         let snoozedApp = try forced(.command(.set(place: figmaApp, state: .on, length: .untilScheduleTurns)))
         let snoozedSite = try onByTheSchedule(

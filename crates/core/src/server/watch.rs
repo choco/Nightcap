@@ -1,8 +1,8 @@
 //! The context rules match against: the front app, and the host of the browser in front, which
-//! Nightcap reads by watching it while website checking allows, short of on the way out
-//! (ADR-0012, ADR-0008). Only the host ever reaches the core (ADR-0009).
+//! Nightcap reads by watching it while website checking is on and macOS allows it, short of on the
+//! way out (ADR-0012, ADR-0008). Only the host ever reaches the core (ADR-0009).
 
-use nightcap_protocol::BundleId;
+use nightcap_protocol::FrontWatch;
 
 use crate::Effect;
 use crate::domain::Host;
@@ -11,19 +11,14 @@ use crate::server::state::Inner;
 /// The front app's place in the shell's browser list, and the watch on it.
 #[derive(Default)]
 pub(crate) struct Watching {
-    /// Whether the frontmost app is in the shell's browser list.
-    is_browser: bool,
+    /// The frontmost app's process, where it's in the shell's browser list.
+    browser_pid: Option<i32>,
     watch: Option<Watch>,
     /// The generation of the last watch started.
     generation: u64,
 }
 
 impl Watching {
-    /// Whether a browser's host is being read.
-    pub(crate) fn is_watching(&self) -> bool {
-        self.watch.is_some()
-    }
-
     /// Whether a watch keeps Night Shift as it is until its first read.
     pub(crate) fn awaits_first_read(&self) -> bool {
         self.watch
@@ -43,8 +38,8 @@ impl Watching {
 
 impl Inner {
     /// An app came to the front, by its bundle ID if it has one.
-    pub(crate) fn app_activated(&mut self, bundle_id: Option<String>, is_browser: bool) {
-        tracing::debug!("frontmost app: {bundle_id:?}, browser: {is_browser}");
+    pub(crate) fn app_activated(&mut self, bundle_id: Option<String>, browser_pid: Option<i32>) {
+        tracing::debug!("frontmost app: {bundle_id:?}, browser process: {browser_pid:?}");
         // An app whose bundle ID no rule could name counts as having none.
         let bundle_id = bundle_id.and_then(|bundle_id| {
             bundle_id
@@ -53,7 +48,7 @@ impl Inner {
                 .ok()
         });
         self.facts.context.app = bundle_id;
-        self.watching.is_browser = is_browser;
+        self.watching.browser_pid = browser_pid;
     }
 
     /// The watched browser's host, read under `generation`, which a stale watch's doesn't
@@ -70,28 +65,46 @@ impl Inner {
         }
     }
 
-    /// Watches the frontmost browser while website checking is on, whatever its own place says,
-    /// since a site in it that says on decides over it, but not on the way out (ADR-0012,
-    /// ADR-0008).
+    /// The frontmost browser's process and whether macOS lets Nightcap read it, while website
+    /// checking is on, whatever its own place says, since a site in it that says on decides over
+    /// it, but not on the way out (ADR-0012, ADR-0008).
+    fn browser_in_front(&self) -> Option<(i32, bool)> {
+        if !self.facts.website_checking() || self.rules.released() {
+            return None;
+        }
+        let app = self.facts.context.app.as_ref()?;
+        let pid = self.watching.browser_pid?;
+        Some((pid, self.setup.may_read(app)))
+    }
+
+    /// How the watch on the app in front stands, once `rewatch` has settled it.
+    pub(crate) fn front_watch(&self) -> FrontWatch {
+        match (&self.watching.watch, self.browser_in_front()) {
+            (Some(_), _) => FrontWatch::Watching,
+            (None, Some(_)) => FrontWatch::NotAllowed,
+            (None, None) => FrontWatch::NotNeeded,
+        }
+    }
+
+    /// Watches the browser in front while macOS lets Nightcap read it, so an input that brings
+    /// another process to the front, or a grant that comes or goes, starts or ends the watch
+    /// (ADR-0012).
     pub(crate) fn rewatch(&mut self) -> Option<Effect> {
-        let wanted = self.facts.context.app.clone().filter(|_| {
-            self.watching.is_browser && self.facts.website_checking() && !self.rules.released()
-        });
+        let wanted = self
+            .browser_in_front()
+            .and_then(|(pid, allowed)| allowed.then_some(pid));
         match (&self.watching.watch, wanted) {
-            (Some(watch), Some(bundle_id)) if watch.bundle_id == bundle_id => None,
-            (_, Some(bundle_id)) => {
+            (Some(watch), Some(pid)) if watch.pid == pid => None,
+            (_, Some(pid)) => {
                 self.watching.generation += 1;
                 let generation = self.watching.generation;
                 self.facts.context.host = None;
                 self.watching.watch = Some(Watch {
-                    bundle_id: bundle_id.clone(),
+                    pid,
                     generation,
                     awaits_first_read: true,
                 });
-                Some(Effect::WatchBrowser {
-                    bundle_id: bundle_id.into(),
-                    generation,
-                })
+                Some(Effect::WatchBrowser { pid, generation })
             }
             (Some(_), None) => {
                 self.facts.context.host = None;
@@ -105,7 +118,8 @@ impl Inner {
 
 /// The browser being watched.
 struct Watch {
-    bundle_id: BundleId,
+    /// The browser's process, which tells apart two instances of one browser.
+    pid: i32,
     generation: u64,
     /// Night Shift stays as it is until the first read under this generation, or a command that
     /// changes a rule.

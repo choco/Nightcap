@@ -220,7 +220,7 @@ pub(crate) mod tests {
     fn figma() -> Fact {
         Fact::AppActivated {
             bundle_id: Some("com.figma.Desktop".to_owned()),
-            is_browser: false,
+            browser_pid: None,
         }
     }
 

@@ -4,11 +4,12 @@
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, civil};
 use nightcap_protocol::{
-    AccessibilityDetail, AdHocRulesDetail, CheckDetail, Checks, ConfigFileDetail, Decision,
-    FileError, Hello, IdentityError, Install, IoFailure, Lasting, Length, ListedRule, NightShift,
-    NightShiftDetail, NotSelfManaged, NotificationPermission, NotificationsDetail, OnOff,
-    OpenAtLoginDetail, PROTOCOL_VERSION, Place, Problem, Reason, Refusal, Rule, RuleAdded,
-    RuleIdentity, Schedule, SetBy, TrialState, ValueType,
+    AccessibilityDetail, AdHocRulesDetail, AllowedBrowsers, BundleId, CheckDetail, Checks,
+    ConfigFileDetail, Decision, FileError, FrontWatch, Hello, IdentityError, Install, IoFailure,
+    Lasting, Length, ListedRule, NightShift, NightShiftDetail, NotSelfManaged,
+    NotificationPermission, NotificationsDetail, OnOff, OpenAtLoginDetail, PROTOCOL_VERSION, Place,
+    Problem, Reason, Refusal, Rule, RuleAdded, RuleIdentity, Schedule, SetBy, TrialState,
+    ValueType,
 };
 
 use crate::client::Report;
@@ -138,7 +139,11 @@ pub(crate) fn check(detail: &CheckDetail) -> String {
         // The core's `state()` (`crates/core/src/setup/checks.rs`) leaves these ok or off, which
         // needs no attention.
         CheckDetail::NightShift(NightShiftDetail::Available)
-        | CheckDetail::Accessibility(AccessibilityDetail::Allowed | AccessibilityDetail::NotNeeded)
+        | CheckDetail::Accessibility(
+            AccessibilityDetail::Allowed
+            | AccessibilityDetail::ChosenBrowsers
+            | AccessibilityDetail::NotNeeded,
+        )
         | CheckDetail::Notifications(NotificationsDetail::Allowed | NotificationsDetail::Off)
         | CheckDetail::OpenAtLogin(OpenAtLoginDetail::Opens | OpenAtLoginDetail::Off)
         | CheckDetail::ConfigFile(ConfigFileDetail::Valid | ConfigFileDetail::Missing)
@@ -532,10 +537,17 @@ pub(crate) fn status(report: &Report, zone: &TimeZone) -> Vec<String> {
             )
         }
     };
-    let accessibility = if checks.permissions.accessibility {
-        "granted"
-    } else {
-        "not granted"
+    let accessibility = match &checks.permissions.browsers {
+        AllowedBrowsers::AllApps => "granted".to_owned(),
+        AllowedBrowsers::Only(allowed) if allowed.is_empty() => "not granted".to_owned(),
+        AllowedBrowsers::Only(allowed) => format!(
+            "granted for {}",
+            allowed
+                .iter()
+                .map(BundleId::as_str)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
     };
     let notifications = match checks.permissions.notifications {
         NotificationPermission::NotRequested => "not requested",
@@ -577,10 +589,11 @@ pub(crate) fn status(report: &Report, zone: &TimeZone) -> Vec<String> {
                 .to_string())
         ));
     }
-    let host = match (&front.host, front.watching) {
+    let host = match (&front.host, front.watch) {
         (Some(host), _) => format!(", on {host}"),
-        (None, true) => ", host unknown".to_owned(),
-        (None, false) => String::new(),
+        (None, FrontWatch::Watching) => ", host unknown".to_owned(),
+        (None, FrontWatch::NotAllowed) => ", which macOS doesn’t let Nightcap read".to_owned(),
+        (None, FrontWatch::NotNeeded) => String::new(),
     };
     lines.push(format!(
         "Frontmost app: {}{host}",
@@ -1188,12 +1201,12 @@ mod tests {
                 })
                 .then(Fact::StrengthChanged { value: 60 })
                 .then(Fact::PermissionsChanged {
-                    accessibility: true,
-                    notifications: NotificationPermission::Granted,
+                    browsers: AllowedBrowsers::AllApps,
+                    notifications: Some(NotificationPermission::Granted),
                 })
                 .then(Fact::PermissionsChanged {
-                    accessibility: true,
-                    notifications: NotificationPermission::Denied,
+                    browsers: AllowedBrowsers::AllApps,
+                    notifications: Some(NotificationPermission::Denied),
                 })
                 .then(Command::AddRule {
                     identity: "app:com.apple.mail".parse().unwrap(),
@@ -1206,7 +1219,7 @@ mod tests {
                 })
                 .then(Fact::AppActivated {
                     bundle_id: Some("com.apple.Safari".to_owned()),
-                    is_browser: true,
+                    browser_pid: Some(501),
                 })
                 .then(Fact::HostChanged {
                     generation: 1,
@@ -1240,6 +1253,46 @@ mod tests {
                     "Notifications: denied",
                     "Needs attention:",
                     "  Notifications were allowed, but they’re switched off in System Settings.",
+                ]
+            );
+        }
+
+        #[test]
+        fn status_says_which_browsers_are_allowed_and_that_the_one_in_front_is_not() {
+            let lines = |browsers: &[&str]| {
+                let shown = shown(
+                    on_figma()
+                        .then(Fact::PermissionsChanged {
+                            browsers: AllowedBrowsers::Only(
+                                (browsers.iter())
+                                    .map(|browser| browser.parse().unwrap())
+                                    .collect(),
+                            ),
+                            notifications: Some(NotificationPermission::Granted),
+                        })
+                        .then(Fact::AppActivated {
+                            bundle_id: Some("com.google.Chrome".to_owned()),
+                            browser_pid: Some(502),
+                        }),
+                );
+                [shown[4].clone(), shown[8].clone()]
+            };
+            let unreadable =
+                "Frontmost app: com.google.Chrome, which macOS doesn’t let Nightcap read";
+
+            assert_eq!(lines(&[]), [unreadable, "Accessibility: not granted"]);
+            assert_eq!(
+                lines(&["com.apple.Safari", "org.mozilla.firefox"]),
+                [
+                    unreadable,
+                    "Accessibility: granted for com.apple.Safari, org.mozilla.firefox"
+                ]
+            );
+            assert_eq!(
+                lines(&["com.google.Chrome"]),
+                [
+                    "Frontmost app: com.google.Chrome, host unknown",
+                    "Accessibility: granted for com.google.Chrome"
                 ]
             );
         }
@@ -1302,7 +1355,7 @@ mod tests {
                 .then(status(false, SwitchedBy::Schedule))
                 .then(Fact::AppActivated {
                     bundle_id: Some("com.figma.Desktop".to_owned()),
-                    is_browser: false,
+                    browser_pid: None,
                 })
                 .then(status(true, SwitchedBy::Outside));
 

@@ -54,6 +54,8 @@ final class Onboarding: NSObject, NSWindowDelegate {
     private let sun: Sun?
     private let now: () -> Date
     private let shortcut: KeyboardShortcuts.Shortcut?
+    /// The supported browsers on this Mac, as it has them now.
+    private let installedBrowsers: () -> [InstalledBrowser]
     private let onLeaveAccessibility: () -> Void
     private var wasOnAccessibility = false
     /// The window's lasting content: the stage, whose loops would restart if it were rebuilt, and
@@ -84,7 +86,7 @@ final class Onboarding: NSObject, NSWindowDelegate {
         sun: Sun?,
         now: @escaping () -> Date,
         shortcut: KeyboardShortcuts.Shortcut?,
-        accessibilityScope: AccessibilityScope,
+        installedBrowsers: @escaping () -> [InstalledBrowser],
         askForAccessibility: @escaping () -> Void,
         onLeaveAccessibility: @escaping () -> Void = {},
         choose: @escaping (Command) -> Void,
@@ -98,13 +100,15 @@ final class Onboarding: NSObject, NSWindowDelegate {
                 .prefix(OnboardingFlow.gridSize - 1))
         appItems = Dictionary(uniqueKeysWithValues: apps.map { (RuleIdentity.app($0.id), $0) })
         flow = OnboardingFlow(
-            snapshot, apps: apps.map(\.id), sites: Self.suggestedSites.map(\.host), words: words,
-            accessibilityScope: accessibilityScope, askForAccessibility: askForAccessibility, choose: choose,
+            snapshot, apps: apps.map(\.id), sites: Self.suggestedSites.map(\.host),
+            installedBrowsers: installedBrowsers(), words: words,
+            askForAccessibility: askForAccessibility, choose: choose,
             askForNotifications: askForNotifications, onFinish: onFinish)
         self.icons = icons
         self.sun = sun
         self.now = now
         self.shortcut = shortcut
+        self.installedBrowsers = installedBrowsers
         self.onLeaveAccessibility = onLeaveAccessibility
         super.init()
         window.title = words.welcomeToNightcap
@@ -128,11 +132,11 @@ final class Onboarding: NSObject, NSWindowDelegate {
     /// comes from, and the last steps name what onboarding gave a rule. The last steps redraw as
     /// notifications change, and the Accessibility page moves on once the grant arrives, a moment
     /// after showing it. Other steps stay as they are, so a drag isn't ended.
-    func refresh(_ snapshot: Snapshot, accessibilityScope: AccessibilityScope) {
-        let previousScope = flow.accessibilityScope
+    func refresh(_ snapshot: Snapshot) {
+        let previousGrants = flow.grants
         let notifications = flow.notifications
-        flow.refresh(snapshot, accessibilityScope: accessibilityScope)
-        if flow.accessibilityScope != previousScope {
+        flow.refresh(snapshot, installedBrowsers: installedBrowsers())
+        if flow.grants != previousGrants {
             if flow.grantArrived() {
                 draw()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
@@ -268,7 +272,7 @@ final class Onboarding: NSObject, NSWindowDelegate {
 
     /// The step's illustration.
     private var scene: Scene {
-        let target = flow.accessibilityScope.nextBrowserToAllow ?? flow.accessibilityScope.browsers.first
+        let target = flow.grants.nextBrowserToAllow ?? flow.grants.browsers.first
         return switch flow.step {
         case .alreadySetUp: .timeline(flow.setup.schedule ?? .sunsetToSunrise)
         case .strength: .strength
@@ -280,7 +284,7 @@ final class Onboarding: NSObject, NSWindowDelegate {
             case .accessibility:
                 .accessibility(
                     granted: flow.accessibilityGranted,
-                    perApp: flow.accessibilityScope.isPerApp,
+                    perApp: words.perAppAccessibility,
                     browser: target?.name,
                     bundleId: target?.bundleId)
             case .sites: .sites
@@ -442,8 +446,8 @@ final class Onboarding: NSObject, NSWindowDelegate {
         switch flow.page {
         case .ask:
             return [rows(words.websiteFacts.map { fact(symbol: $0.symbol, $0.lead, $0.rest) })]
-        case .accessibility where flow.accessibilityScope.isPerApp:
-            let browsers = flow.accessibilityScope.browsers
+        case .accessibility where words.perAppAccessibility:
+            let browsers = flow.grants.browsers
             guard !browsers.isEmpty else {
                 return [
                     rows([

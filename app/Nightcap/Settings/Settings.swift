@@ -101,18 +101,18 @@ struct Settings: Equatable {
     /// The version of the Nightcap that answers.
     let version: String
 
-    /// Settings as `snapshot` answers its queries, with `accessibilityScope` on macOS 27.3 and
-    /// later for per-browser status rows.
-    init(_ snapshot: Snapshot, words: Wording, accessibilityScope: AccessibilityScope? = nil) {
+    /// Settings as `snapshot` answers its queries, with `installedBrowsers`, the supported browsers
+    /// on this Mac, for the rows and the count of the ones allowed.
+    init(_ snapshot: Snapshot, installedBrowsers: [InstalledBrowser], words: Wording) {
         let preferences = snapshot.preferences()
         let answered = snapshot.checks()
         let checks = answered.checks
         let rules = snapshot.rules()
         let websites = preferences.websiteChecking
         let on = websites.state == .on
-        let scope = accessibilityScope ?? .legacy(granted: answered.permissions.accessibility)
+        let grants = BrowserGrants(snapshot, installed: installedBrowsers)
         websiteChecking = Switch(on: on, locked: websites.fromConfig, command: .websites(on ? .off : .on))
-        browserAccess = on && scope.isPerApp && !scope.allApps ? scope.browsers : []
+        browserAccess = on && words.perAppAccessibility && !grants.allApps ? grants.browsers : []
         // Registered but waiting for approval counts as on; its check explains the rest.
         openAtLogin =
             snapshot.about().install == .selfManaged
@@ -123,20 +123,13 @@ struct Settings: Equatable {
         let schedule = snapshot.nightShift().schedule
         let configRules = rules.rules.count(where: { $0.rule.setBy == .config })
         self.checks = checks.filter(Self.shows).map { check in
-            var fixes = Self.fixes(for: check.detail, websitesFromConfig: websites.fromConfig, words: words)
-            let text: String
-            if case .accessibility(.allowed) = check.detail, scope.isPerApp {
-                let allowedCount = scope.browsers.count(where: \.allowed)
-                text = words.browserAccessSummary(
-                    allowed: allowedCount, total: scope.browsers.count, allApps: scope.allApps)
-                if !scope.allBrowsersAllowed {
-                    fixes.restore = FixButton(title: words.allowMoreBrowsers, fix: .app(.askForAccessibility))
-                }
-            } else {
-                text = words.check(check.detail, schedule: schedule, configRules: configRules)
-            }
+            let fixes = Self.fixes(
+                for: check.detail, grants: grants, websitesFromConfig: websites.fromConfig, words: words)
             return CheckStatus(
-                kind: check.detail.kind(), state: check.state, text: text,
+                kind: check.detail.kind(), state: check.state,
+                text: words.check(
+                    check.detail, schedule: schedule, configRules: configRules,
+                    browsers: (allowed: grants.browsers.count(where: \.allowed), installed: grants.browsers.count)),
                 restore: fixes.restore, accept: fixes.accept)
         }
         configPath = snapshot.config().path
@@ -191,15 +184,17 @@ struct Settings: Equatable {
 
     /// What Settings offers for what a check found: putting back what the user set up, and
     /// accepting the change as their choice, each the app's own fix or a command.
-    private static func fixes(for detail: CheckDetail, websitesFromConfig: Bool, words: Wording) -> (
-        restore: FixButton?, accept: FixButton?
-    ) {
+    private static func fixes(
+        for detail: CheckDetail, grants: BrowserGrants, websitesFromConfig: Bool, words: Wording
+    ) -> (restore: FixButton?, accept: FixButton?) {
         let app = { (fix: AppFix) in FixButton(title: words.title(of: fix), fix: .app(fix)) }
         let send = { (title: String, command: Command) in FixButton(title: title, fix: .command(command)) }
         return switch detail {
         // Only the config can turn off what the config turned on.
         case .accessibility(.notAllowed):
             (app(.askForAccessibility), websitesFromConfig ? nil : send(words.stopCheckingWebsites, .websites(.off)))
+        case .accessibility(.chosenBrowsers) where !grants.allBrowsersAllowed:
+            (FixButton(title: words.allowMoreBrowsers, fix: .app(.askForAccessibility)), nil)
         case .notifications(.switchedOff):
             (app(.allowNotifications), send(words.keepNotificationsOff, .keepNotificationsOff))
         case .notifications(.off): (app(.allowNotifications), nil)
@@ -211,8 +206,8 @@ struct Settings: Equatable {
             (send(words.openAtLoginAgain, .openAtLogin(.on)), send(words.dontOpenAtLogin, .openAtLogin(.off)))
         case .configFile(.error): (send(words.reload, .reload), nil)
         case .nightShift(.available), .nightShift(.unavailable), .nightShift(.noSunTimes), .accessibility(.allowed),
-            .accessibility(.notNeeded), .notifications(.allowed), .openAtLogin(.opens), .openAtLogin(.off),
-            .configFile(.valid), .configFile(.missing), .adHocRules:
+            .accessibility(.chosenBrowsers), .accessibility(.notNeeded), .notifications(.allowed),
+            .openAtLogin(.opens), .openAtLogin(.off), .configFile(.valid), .configFile(.missing), .adHocRules:
             (nil, nil)
         }
     }

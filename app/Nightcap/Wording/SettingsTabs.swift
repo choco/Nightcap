@@ -33,14 +33,6 @@ extension Wording {
         return setInConfig ? detail + " " + text("Set in your config.") : detail
     }
 
-    /// How many installed browsers are allowed on macOS 27.3 and later.
-    func browserAccessSummary(allowed: Int, total: Int, allApps: Bool) -> String {
-        if allApps || (total > 0 && allowed == total) {
-            return text("Allowed for all installed browsers.")
-        }
-        return text("Allowed for \(allowed) of \(total) browsers.")
-    }
-
     var scheduleAndStrength: String { text("Schedule and strength") }
     var scheduleAndStrengthDetail: String {
         text("Kept by macOS.") + " " + text("The menu’s slider sets the strength, and your config can set both.")

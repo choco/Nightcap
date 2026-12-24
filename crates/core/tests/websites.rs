@@ -3,14 +3,16 @@
 
 mod common;
 
-use nightcap_core::{Effect, Fact, Staged};
+use nightcap_core::{Effect, Fact, Scenario, Staged};
 use nightcap_protocol::{
-    Command, Lasting, OnOff, Place, Reason, Refusal, RuleIdentity, WebsiteChecking,
+    AllowedBrowsers, Command, FrontWatch, Lasting, NotificationPermission, OnOff, Place, Reason,
+    Refusal, RuleIdentity, WebsiteChecking,
 };
 
 use common::{
-    accessibility_granted, activate, activate_browser, add_rule, custom_hours, domain_rule, echo,
-    late, minutes, noon, on_by_the_schedule, on_figma, refusal, report_host, reported, resettable,
+    accessibility_granted, activate, activate_browser, activate_browser_event,
+    activate_instance_event, add_rule, custom_hours, domain_rule, echo, late, minutes, noon,
+    on_by_the_schedule, on_figma, only, permissions, refusal, report_host, reported, resettable,
     send, set, switched, until_turn, watch, with_figma_domain, yours,
 };
 
@@ -32,7 +34,7 @@ fn a_domain_rule_turns_night_shift_off_on_its_site() {
         vec![switched(false)]
     );
 
-    assert!(staged.core().snapshot().front().watching);
+    assert_eq!(staged.core().snapshot().front().watch, FrontWatch::Watching);
     assert_eq!(
         staged.core().snapshot().front().host.as_deref(),
         Some("www.figma.com")
@@ -174,7 +176,7 @@ fn an_unreadable_host_leaves_only_app_rules() {
         .effects;
 
     assert_eq!(effects, vec![switched(true)]);
-    assert!(staged.core().snapshot().front().watching);
+    assert_eq!(staged.core().snapshot().front().watch, FrontWatch::Watching);
     assert_eq!(staged.core().snapshot().front().host, None);
 }
 
@@ -217,7 +219,7 @@ fn a_browser_its_own_rule_keeps_off_is_watched_and_a_site_in_it_can_turn_night_s
     echo(&staged, true);
     let (effects, _) = send(&staged, Command::Reset(example));
     assert!(effects.contains(&switched(false)));
-    assert!(staged.core().snapshot().front().watching);
+    assert_eq!(staged.core().snapshot().front().watch, FrontWatch::Watching);
 }
 
 #[test]
@@ -239,13 +241,14 @@ fn snoozing_a_domain_rule_lifts_it_and_keeps_watching() {
             until_turn("2026-10-17T07:00:00+02:00")
         )]
     );
-    assert!(staged.core().snapshot().front().watching);
+    assert_eq!(staged.core().snapshot().front().watch, FrontWatch::Watching);
 }
 
 #[test]
 fn website_checking_is_off_until_turned_on() {
     let staged = on_by_the_schedule()
         .config("[rules.off]\ndomain = [\"figma.com\"]\n")
+        .then(accessibility_granted())
         .stage()
         .unwrap();
 
@@ -280,4 +283,140 @@ fn the_config_decides_website_checking_when_it_sets_it() {
             from_config: true,
         }
     );
+}
+
+/// Chrome in front on a site with a rule of its own, while macOS lets Nightcap read Safari alone.
+fn chrome_in_front_unread() -> Scenario {
+    with_figma_domain()
+        .then(permissions(
+            only(&["com.apple.Safari"]),
+            NotificationPermission::Granted,
+        ))
+        .then(activate_browser_event("com.google.Chrome"))
+}
+
+#[test]
+fn a_browser_macos_does_not_let_nightcap_read_is_not_watched_and_front_says_so() {
+    let staged = with_figma_domain().stage().unwrap();
+    staged.report(permissions(
+        only(&["com.apple.Safari"]),
+        NotificationPermission::Granted,
+    ));
+
+    assert_eq!(activate_browser(&staged, "com.google.Chrome"), Vec::new());
+    let front = staged.core().snapshot().front();
+    assert_eq!((front.watch, front.host), (FrontWatch::NotAllowed, None));
+
+    assert_eq!(
+        activate_browser(&staged, "com.apple.Safari"),
+        vec![watch("com.apple.Safari", 1)]
+    );
+    let front = staged.core().snapshot().front();
+    assert_eq!((front.watch, front.host), (FrontWatch::Watching, None));
+
+    assert_eq!(
+        activate(&staged, "com.apple.Terminal"),
+        vec![Effect::StopWatching]
+    );
+    assert_eq!(
+        staged.core().snapshot().front().watch,
+        FrontWatch::NotNeeded
+    );
+}
+
+#[test]
+fn a_browser_that_cannot_be_read_does_not_hold_night_shift_as_it_was() {
+    let staged = on_figma().stage().unwrap();
+    staged.report(permissions(
+        only(&["com.apple.Safari"]),
+        NotificationPermission::Granted,
+    ));
+
+    assert_eq!(
+        activate_browser(&staged, "com.google.Chrome"),
+        vec![Effect::StopWatching, switched(true)]
+    );
+}
+
+#[test]
+fn allowing_the_browser_in_front_starts_its_watch_without_an_app_switch() {
+    let staged = chrome_in_front_unread().stage().unwrap();
+
+    let allowed = staged.report(permissions(
+        only(&["com.apple.Safari", "com.google.Chrome"]),
+        NotificationPermission::Granted,
+    ));
+
+    assert_eq!(allowed.effects, vec![watch("com.google.Chrome", 1)]);
+    assert_eq!(
+        report_host(&staged, 1, "www.figma.com"),
+        vec![switched(false)]
+    );
+}
+
+#[test]
+fn losing_the_browser_in_front_ends_its_watch_and_drops_its_host_without_an_app_switch() {
+    let staged = on_figma().stage().unwrap();
+
+    let lost = staged.report(permissions(
+        only(&["com.google.Chrome"]),
+        NotificationPermission::Granted,
+    ));
+
+    assert_eq!(lost.effects, vec![Effect::StopWatching, switched(true)]);
+    let front = staged.core().snapshot().front();
+    assert_eq!((front.watch, front.host), (FrontWatch::NotAllowed, None));
+    echo(&staged, true);
+    assert_eq!(report_host(&staged, 1, "www.figma.com"), Vec::new());
+}
+
+#[test]
+fn a_grant_for_another_browser_leaves_the_watch_as_it_is() {
+    let staged = on_figma().stage().unwrap();
+
+    let effects = staged
+        .report(permissions(
+            only(&["com.apple.Safari"]),
+            NotificationPermission::Granted,
+        ))
+        .effects;
+
+    assert_eq!(effects, Vec::new());
+    assert_eq!(
+        staged.core().snapshot().front().host.as_deref(),
+        Some("www.figma.com")
+    );
+}
+
+#[test]
+fn the_browsers_are_told_before_notifications_are_read() {
+    let staged = with_figma_domain().stage().unwrap().restart();
+    staged.report(Fact::PermissionsChanged {
+        browsers: AllowedBrowsers::AllApps,
+        notifications: None,
+    });
+
+    assert_eq!(
+        activate_browser(&staged, "com.apple.Safari"),
+        vec![watch("com.apple.Safari", 1)]
+    );
+}
+
+#[test]
+fn a_switch_between_two_instances_of_one_browser_starts_a_new_watch() {
+    let staged = on_figma().stage().unwrap();
+
+    let other = staged
+        .report(activate_instance_event("com.apple.Safari", 601))
+        .effects;
+
+    assert_eq!(
+        other,
+        vec![Effect::WatchBrowser {
+            pid: 601,
+            generation: 2
+        }]
+    );
+    assert_eq!(staged.core().snapshot().front().host, None);
+    assert_eq!(report_host(&staged, 1, "www.example.com"), Vec::new());
 }

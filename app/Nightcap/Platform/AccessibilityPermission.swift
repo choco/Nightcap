@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import NightcapCore
 import notify
 
 /// The Accessibility grant, kept current without a relaunch (ADR-0012).
@@ -15,15 +16,24 @@ import notify
 /// `kAXTrustedCheckOptionTargetBundleIdentifier`. Nightcap checks each installed supported browser
 /// and listens to both TCC Darwin notifications so the UI updates as soon as a browser is allowed.
 final class AccessibilityPermission {
-    private(set) var scope: AccessibilityScope
-    var granted: Bool { scope.granted }
+    /// The browsers macOS lets Nightcap read, which the reporter reports to the core.
+    private(set) var allowed: AllowedBrowsers
+    /// The supported browsers on this Mac, the default one first, then in the browser list's order;
+    /// none before macOS 27.3, where nothing shows them.
+    private(set) var installed: [InstalledBrowser]
+    /// From asking for a browser to opening System Settings, so that `tccd` can record Nightcap
+    /// first, which puts it under Recently Requested there. A guess at `tccd`'s timing: the call
+    /// that asks returns before the record is written, and nothing yet confirms which notification
+    /// announces it.
+    private static let recordingWait: TimeInterval = 0.15
     private let onChange: () -> Void
     private var globalToken = NOTIFY_TOKEN_INVALID
     private var perTargetToken = NOTIFY_TOKEN_INVALID
 
-    /// `onChange` runs on the main thread whenever the grant or per-browser access changes.
+    /// `onChange` runs on the main thread whenever the grants or the installed browsers change.
     init(onChange: @escaping () -> Void) {
-        scope = Self.readScope()
+        installed = Self.readInstalled()
+        allowed = Self.readAllowed(among: installed)
         self.onChange = onChange
         notify_register_dispatch("com.apple.tcc.access.changed", &globalToken, .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.recheck() }
@@ -37,11 +47,14 @@ final class AccessibilityPermission {
         }
     }
 
-    /// Re-reads the current scope from macOS and notifies `onChange` if anything changed.
+    /// Re-reads the grants and the installed browsers from macOS, and calls `onChange` if either
+    /// changed.
     func recheck() {
-        let now = Self.readScope()
-        guard now != scope else { return }
-        scope = now
+        let installed = Self.readInstalled()
+        let allowed = Self.readAllowed(among: installed)
+        guard installed != self.installed || allowed != self.allowed else { return }
+        self.installed = installed
+        self.allowed = allowed
         onChange()
     }
 
@@ -58,7 +71,7 @@ final class AccessibilityPermission {
                 if let bundleId {
                     [bundleId]
                 } else {
-                    scope.browsers.filter { !$0.allowed }.map(\.bundleId)
+                    installed.map(\.bundleId).filter { !allowed.allows(bundleId: $0) }
                 }
             if !targets.isEmpty {
                 let targetValue: Any = targets.count == 1 ? targets[0] : targets
@@ -68,8 +81,7 @@ final class AccessibilityPermission {
                         kAXTrustedCheckOptionTargetBundleIdentifier as String: targetValue,
                     ] as CFDictionary)
             }
-            // Brief yield so tccd records Nightcap in Recently Requested before System Settings opens.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.recordingWait) {
                 SystemSettings().open(.accessibility)
             }
             return
@@ -81,26 +93,28 @@ final class AccessibilityPermission {
         }
     }
 
-    private static func readScope() -> AccessibilityScope {
-        if #available(macOS 27.3, *) {
-            let allApps = checkAllApplications()
-            let defaultId = Apps.defaultBrowserURL().flatMap { Bundle(url: $0)?.bundleIdentifier }
-            var browsers = BrowserWatcher.browserOrder.compactMap { bundleId -> BrowserAccess? in
-                guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) else {
-                    return nil
-                }
-                let allowed = allApps || checkTarget(bundleId)
-                return BrowserAccess(
-                    bundleId: bundleId, name: Apps.name(at: url), allowed: allowed, isDefault: bundleId == defaultId,
-                    path: url.path)
-            }
-            if let index = browsers.firstIndex(where: \.isDefault), index > 0 {
-                let first = browsers.remove(at: index)
-                browsers.insert(first, at: 0)
-            }
-            return .perApp(browsers: browsers, allApps: allApps)
+    private static func readInstalled() -> [InstalledBrowser] {
+        guard #available(macOS 27.3, *) else { return [] }
+        let defaultId = Apps.defaultBrowserURL().flatMap { Bundle(url: $0)?.bundleIdentifier }
+        var browsers = BrowserWatcher.browserOrder.compactMap { bundleId -> InstalledBrowser? in
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) else { return nil }
+            return InstalledBrowser(
+                bundleId: bundleId, name: Apps.name(at: url), isDefault: bundleId == defaultId, path: url.path)
         }
-        return .legacy(granted: checkLegacy())
+        if let index = browsers.firstIndex(where: \.isDefault), index > 0 {
+            browsers.insert(browsers.remove(at: index), at: 0)
+        }
+        return browsers
+    }
+
+    /// The grants, in the browser list's order, whichever browser is the default.
+    private static func readAllowed(among installed: [InstalledBrowser]) -> AllowedBrowsers {
+        if #available(macOS 27.3, *) {
+            if checkAllApplications() { return .allApps }
+            let ids = Set(installed.map(\.bundleId))
+            return .only(BrowserWatcher.browserOrder.filter { ids.contains($0) && checkTarget($0) })
+        }
+        return checkLegacy() ? .allApps : .only([])
     }
 
     @available(macOS 27.3, *)

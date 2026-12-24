@@ -35,7 +35,7 @@ uniffi::custom_type!(Timestamp, SystemTime, {
 });
 
 /// Sent in every `Hello`; the CLI and the server must speak the same one exactly.
-pub const PROTOCOL_VERSION: u32 = 17;
+pub const PROTOCOL_VERSION: u32 = 18;
 
 /// The `sockaddr_un` path limit on macOS, including the terminating NUL.
 const SOCKET_PATH_LIMIT: usize = 104;
@@ -375,8 +375,8 @@ impl NightShiftState {
 pub struct Front {
     /// The frontmost app's bundle ID, when it has one a rule could name.
     pub app: Option<BundleId>,
-    /// Whether website checking reads the front browser's host (ADR-0012).
-    pub watching: bool,
+    /// Whether Nightcap reads the front browser's host (ADR-0012).
+    pub watch: FrontWatch,
     /// The front tab's host, once read.
     pub host: Option<String>,
     /// The site in front while website checking knows the host: the most specific domain with
@@ -390,6 +390,20 @@ pub struct Front {
     pub places: Vec<PlaceInFront>,
     /// Everywhere, the last place in front, as it stands under them.
     pub everywhere: PlaceInFront,
+}
+
+/// Whether Nightcap watches the app in front for its host, and if not, whether macOS is why
+/// (ADR-0012).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum FrontWatch {
+    /// There's nothing to watch: the app in front isn't in the browser list, or website checking
+    /// is off.
+    NotNeeded,
+    Watching,
+    /// Website checking is on with a browser in front that macOS doesn't let Nightcap read, so no
+    /// domain rule applies in it.
+    NotAllowed,
 }
 
 /// A place in front as it stands (ADR-0018): what it gives, its rules and what they sit on, and
@@ -870,8 +884,12 @@ pub enum NightShiftDetail {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum AccessibilityDetail {
+    /// Allowed for every app.
     Allowed,
-    /// Not allowed, with website checking on.
+    /// Allowed for the browsers the user chose alone, from macOS 27.3. Whether the one in front is
+    /// among them is what's in front's to say.
+    ChosenBrowsers,
+    /// Allowed for no browser, with website checking on.
     NotAllowed,
     /// Not needed, with website checking off.
     NotNeeded,
@@ -1159,11 +1177,41 @@ pub enum Install {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 pub struct Permissions {
-    pub accessibility: bool,
+    /// None of them until the shell first reports them.
+    pub browsers: AllowedBrowsers,
     pub notifications: NotificationPermission,
     /// Nightcap's login item, which opening at login's check compares with the user's choice
     /// (ADR-0011); None until the shell first reads it.
     pub login_item: Option<LoginItem>,
+}
+
+/// The browsers macOS lets Nightcap read through Accessibility (ADR-0012).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum AllowedBrowsers {
+    /// Every app: the one Accessibility grant before macOS 27.3, or the whole Mac from then on.
+    AllApps,
+    /// These alone, which can be none.
+    Only(Vec<BundleId>),
+}
+
+#[uniffi::export]
+impl AllowedBrowsers {
+    /// Whether macOS lets Nightcap read this one.
+    pub fn allows(&self, bundle_id: BundleId) -> bool {
+        match self {
+            Self::AllApps => true,
+            Self::Only(allowed) => allowed.contains(&bundle_id),
+        }
+    }
+
+    /// Whether macOS lets Nightcap read any.
+    pub fn allows_any(&self) -> bool {
+        match self {
+            Self::AllApps => true,
+            Self::Only(allowed) => !allowed.is_empty(),
+        }
+    }
 }
 
 /// Nightcap's login item, as macOS reports it.
@@ -1478,7 +1526,7 @@ mod tests {
         };
         let front = Front {
             app: Some("com.apple.Safari".parse().unwrap()),
-            watching: true,
+            watch: FrontWatch::Watching,
             host: Some("www.figma.com".to_owned()),
             site: Some("figma.com".parse().unwrap()),
             decision: Decision {
@@ -1561,7 +1609,7 @@ mod tests {
                     state: CheckState::Drifted,
                 }],
                 permissions: Permissions {
-                    accessibility: false,
+                    browsers: AllowedBrowsers::Only(vec!["com.apple.Safari".parse().unwrap()]),
                     notifications: NotificationPermission::Granted,
                     login_item: Some(LoginItem::RequiresApproval),
                 },

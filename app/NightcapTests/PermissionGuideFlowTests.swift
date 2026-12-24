@@ -1,80 +1,86 @@
+import NightcapCore
 import Testing
 
-/// Per-browser accessibility scope and the floating permission guide's state on macOS 27.3 and
-/// later.
+/// The grants as the app shows them and the floating permission guide's state on macOS 27.3 and
+/// later, from a staged core's snapshot.
 struct PermissionGuideFlowTests {
-    private let safari = BrowserAccess(bundleId: "com.apple.Safari", name: "Safari", allowed: false, isDefault: true)
-    private let chrome = BrowserAccess(bundleId: "com.google.Chrome", name: "Chrome", allowed: false, isDefault: false)
-    private let safariAllowed = BrowserAccess(
-        bundleId: "com.apple.Safari", name: "Safari", allowed: true, isDefault: true)
-    private let chromeAllowed = BrowserAccess(
-        bundleId: "com.google.Chrome", name: "Chrome", allowed: true, isDefault: false)
+    private let safari = InstalledBrowser(bundleId: "com.apple.Safari", name: "Safari", isDefault: true)
+    private let chrome = InstalledBrowser(bundleId: "com.google.Chrome", name: "Chrome", isDefault: false)
+    private var installed: [InstalledBrowser] { [safari, chrome] }
 
-    @Test func scopeTreatsAnyAllowedBrowserOrFullMacOverrideAsGranted() {
-        let none = AccessibilityScope.perApp(browsers: [safari, chrome], allApps: false)
-        #expect(!none.granted)
-        #expect(!none.allBrowsersAllowed)
-        #expect(none.nextBrowserToAllow == safari)
-
-        let one = AccessibilityScope.perApp(browsers: [safariAllowed, chrome], allApps: false)
-        #expect(one.granted)
-        #expect(!one.allBrowsersAllowed)
-        #expect(one.isAllowed("com.apple.Safari"))
-        #expect(!one.isAllowed("com.google.Chrome"))
-        #expect(one.nextBrowserToAllow == chrome)
-
-        let allBrowsers = AccessibilityScope.perApp(browsers: [safariAllowed, chromeAllowed], allApps: false)
-        #expect(allBrowsers.granted)
-        #expect(allBrowsers.allBrowsersAllowed)
-        #expect(allBrowsers.nextBrowserToAllow == nil)
-
-        let global = AccessibilityScope.perApp(browsers: [safari, chrome], allApps: true)
-        #expect(global.granted)
-        #expect(global.allBrowsersAllowed)
-        #expect(global.isAllowed("com.google.Chrome"))
-        #expect(global.nextBrowserToAllow == nil)
+    /// The core once macOS lets Nightcap read `browsers`.
+    private func allowing(_ browsers: AllowedBrowsers) throws -> Snapshot {
+        try atNoon(permissions(browsers, .granted)).snapshot()
     }
 
-    @Test func generalGuideAllowsFinishingAfterOneBrowserAndCompletesWhenAllAreAllowed() {
+    private func allowing(_ browsers: InstalledBrowser...) throws -> Snapshot {
+        try allowing(.only(browsers.map(\.bundleId)))
+    }
+
+    @Test func anyAllowedBrowserOrTheWholeMacCountsAsGranted() throws {
+        let none = BrowserGrants(try allowing(), installed: installed)
+        #expect(!none.granted)
+        #expect(!none.allBrowsersAllowed)
+        #expect(none.nextBrowserToAllow == BrowserAccess(browser: safari, allowed: false))
+
+        let one = BrowserGrants(try allowing(safari), installed: installed)
+        #expect(one.granted)
+        #expect(!one.allBrowsersAllowed)
+        #expect(one.browsers.map(\.allowed) == [true, false])
+        #expect(one.nextBrowserToAllow == BrowserAccess(browser: chrome, allowed: false))
+
+        let both = BrowserGrants(try allowing(safari, chrome), installed: installed)
+        #expect(both.granted)
+        #expect(both.allBrowsersAllowed)
+        #expect(both.nextBrowserToAllow == nil)
+
+        let wholeMac = BrowserGrants(try allowing(.allApps), installed: installed)
+        #expect(wholeMac.granted)
+        #expect(wholeMac.allApps)
+        #expect(wholeMac.allBrowsersAllowed)
+        #expect(wholeMac.nextBrowserToAllow == nil)
+    }
+
+    @Test func generalGuideAllowsFinishingAfterOneBrowserAndCompletesWhenAllAreAllowed() throws {
         let words = Wording.stagedPerApp
-        var guide = PermissionGuideFlow(scope: .perApp(browsers: [safari, chrome], allApps: false))
+        var guide = PermissionGuideFlow(try allowing(), installedBrowsers: installed)
 
         #expect(guide.title(words: words) == "Allow Nightcap for your browsers")
-        #expect(guide.sampleBrowser == safari)
+        #expect(guide.sampleBrowser?.browser == safari)
         #expect(!guide.alreadyInList)
         #expect(!guide.canFinish)
         #expect(!guide.isComplete)
 
-        guide.update(scope: .perApp(browsers: [safariAllowed, chrome], allApps: false))
+        guide.update(try allowing(safari), installedBrowsers: installed)
         #expect(guide.alreadyInList)
         #expect(guide.canFinish)
         #expect(!guide.isComplete)
-        #expect(guide.sampleBrowser == chrome)
+        #expect(guide.sampleBrowser?.browser == chrome)
 
-        guide.update(scope: .perApp(browsers: [safariAllowed, chromeAllowed], allApps: false))
+        guide.update(try allowing(safari, chrome), installedBrowsers: installed)
         #expect(guide.isComplete)
         #expect(guide.title(words: words) == "All browsers are allowed")
     }
 
-    @Test func targetedGuideOrdersTargetFirstAndCompletesOnceTargetIsAllowed() {
+    @Test func targetedGuideOrdersTargetFirstAndCompletesOnceTargetIsAllowed() throws {
         let words = Wording.stagedPerApp
         var guide = PermissionGuideFlow(
-            scope: .perApp(browsers: [safari, chrome], allApps: false), targetBundleId: chrome.bundleId)
+            try allowing(), installedBrowsers: installed, targetBundleId: chrome.bundleId)
 
-        #expect(guide.focusedBrowser == chrome)
-        #expect(guide.browsers == [chrome, safari])
+        #expect(guide.focusedBrowser?.browser == chrome)
+        #expect(guide.browsers.map(\.browser) == [chrome, safari])
         #expect(guide.title(words: words) == "Allow Nightcap for Chrome")
         #expect(!guide.isComplete)
 
         // Allowing a different browser unlocks Done without completing the targeted browser.
-        guide.update(scope: .perApp(browsers: [safariAllowed, chrome], allApps: false))
+        guide.update(try allowing(safari), installedBrowsers: installed)
         #expect(guide.alreadyInList)
         #expect(guide.canFinish)
         #expect(!guide.isComplete)
-        #expect(guide.focusedBrowser == chrome)
+        #expect(guide.focusedBrowser?.browser == chrome)
 
         // Allowing the targeted browser completes the guide immediately, even if another remains.
-        guide.update(scope: .perApp(browsers: [safari, chromeAllowed], allApps: false))
+        guide.update(try allowing(chrome), installedBrowsers: installed)
         #expect(guide.isComplete)
         #expect(guide.canFinish)
         #expect(guide.focusedBrowser == nil)

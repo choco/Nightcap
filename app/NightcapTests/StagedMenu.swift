@@ -56,9 +56,12 @@ nonisolated let appNames = [
     "com.apple.Safari": "Safari", "com.googlecode.iterm2": "iTerm2", tourSample: "Tour Sample",
 ]
 
+/// The process the browsers here run as.
+nonisolated let browserPid: Int32 = 501
+
 /// An app comes to the front.
 func front(_ bundleId: String, browser: Bool = false) -> Step {
-    .fact(.appActivated(bundleId: bundleId, isBrowser: browser))
+    .fact(.appActivated(bundleId: bundleId, browserPid: browser ? browserPid : nil))
 }
 
 /// The watched browser's host.
@@ -66,7 +69,7 @@ func host(_ host: String) -> Step {
     .fact(.hostChanged(generation: 1, host: host))
 }
 
-let accessibilityGranted = Step.fact(.permissionsChanged(accessibility: true, notifications: .granted))
+let accessibilityGranted = Step.fact(.permissionsChanged(browsers: .allApps, notifications: .granted))
 
 /// The sun times CoreBrightness reported in Zurich around the night of 15 October 2026.
 let zurichSun = Step.fact(
@@ -130,7 +133,7 @@ func minutes(_ count: Int64) -> Lasting {
 
     /// An app comes to the front.
     func bringToFront(_ bundleId: String, browser: Bool = false) {
-        report(fact: .appActivated(bundleId: bundleId, isBrowser: browser))
+        report(fact: .appActivated(bundleId: bundleId, browserPid: browser ? browserPid : nil))
     }
 
     /// The watched browser's host, under the first watch.

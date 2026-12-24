@@ -22,7 +22,7 @@ final class Reporter {
     /// while the user stays in one app.
     private static let backgroundPoll: TimeInterval = 5 * 60
     /// What the core last heard, so an unchanged re-read sends nothing.
-    private var reportedPermissions: (accessibility: Bool, notifications: NotificationPermission)?
+    private var reportedPermissions: (browsers: AllowedBrowsers, notifications: NotificationPermission?)?
     private var reportedLoginItem: LoginItem?
     private var reportedStrength: UInt8?
     private var observers: [NSObjectProtocol] = []
@@ -43,7 +43,10 @@ final class Reporter {
 
     /// The launch's facts, then the launch itself, whose outcome can open onboarding.
     func launch() {
-        // The context first, so a force still in place after a crash holds without a flash.
+        // The browsers macOS lets Nightcap read before the app in front, so that the core watches
+        // it, or knows it can't, from the start. Reading notifications takes a wait.
+        reportPermissions(notifications: nil)
+        // The context next, so a force still in place after a crash holds without a flash.
         reportFrontmostApp(NSWorkspace.shared.frontmostApplication)
         // Sun times first, so the core can place the schedule the moment it learns it.
         reportSunTimes()
@@ -98,12 +101,20 @@ final class Reporter {
             case .denied: .denied
             default: .granted
             }
-        let permissions = (accessibility: accessibility.granted, notifications: read)
+        reportPermissions(notifications: read)
+    }
+
+    /// The browsers macOS lets Nightcap read, as a grant comes or goes, with notifications as last
+    /// read.
+    func reportBrowsers() {
+        reportPermissions(notifications: reportedPermissions?.notifications)
+    }
+
+    private func reportPermissions(notifications: NotificationPermission?) {
+        let permissions = (browsers: accessibility.allowed, notifications: notifications)
         if let reportedPermissions, reportedPermissions == permissions { return }
         reportedPermissions = permissions
-        core.report(
-            fact: .permissionsChanged(
-                accessibility: permissions.accessibility, notifications: permissions.notifications))
+        core.report(fact: .permissionsChanged(browsers: permissions.browsers, notifications: notifications))
     }
 
     /// Night Shift as CoreBrightness reports it, and whose write the status is the first to show.
@@ -153,8 +164,10 @@ final class Reporter {
 
     private func reportFrontmostApp(_ app: NSRunningApplication?) {
         let bundleId = app?.bundleIdentifier
-        let isBrowser = bundleId.map(BrowserWatcher.browsers.contains) ?? false
-        core.report(fact: .appActivated(bundleId: bundleId, isBrowser: isBrowser))
+        let browser = app.flatMap { app in
+            app.bundleIdentifier.map(BrowserWatcher.browsers.contains) == true ? app : nil
+        }
+        core.report(fact: .appActivated(bundleId: bundleId, browserPid: browser?.processIdentifier))
     }
 
     private func reportLoginItem() {

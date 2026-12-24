@@ -14,7 +14,7 @@ private func checkingWebsites(_ steps: Step...) throws -> Core {
             now: at("2026-10-16T12:00:00+02:00"), config: "websites = true\n", steps: [reported(false)] + steps))
 }
 
-private let accessibilityNotAllowed = Fact.permissionsChanged(accessibility: false, notifications: .granted)
+private let accessibilityNotAllowed = Fact.permissionsChanged(browsers: .only([]), notifications: .granted)
 
 /// Which problems the app announces, and when, from staged cores' snapshots and outcomes' causes
 /// given by hand, as the executor hands them over.
@@ -40,7 +40,7 @@ struct AnnouncerTests {
             let core = try checkingWebsites(.fact(accessibilityNotAllowed))
             _ = announcer.heard(.fact, core.snapshot())
 
-            core.report(fact: .permissionsChanged(accessibility: true, notifications: .granted))
+            core.report(fact: .permissionsChanged(browsers: .allApps, notifications: .granted))
             let ended = announcer.heard(.fact, core.snapshot())
             core.report(fact: accessibilityNotAllowed)
             let back = announcer.heard(.fact, core.snapshot())
@@ -72,7 +72,7 @@ struct AnnouncerTests {
     @Test func aProblemTheUserCausesWithACommandIsntToldWhileItLasts() throws {
         try withScratchDefaults { defaults in
             let announcer = Announcer(defaults: defaults, words: .staged)
-            let core = try atNoon(reported(false), permissions(false, .granted))
+            let core = try atNoon(reported(false), permissions(.only([]), .granted))
             _ = announcer.heard(.fact, core.snapshot())
 
             core.send(command: .websites(.on))
@@ -122,8 +122,8 @@ struct AnnouncerTests {
     @Test func switchedOffNotificationsAndALoginItemAwaitingApprovalAreNeverTold() throws {
         try withScratchDefaults { defaults in
             let announcer = Announcer(defaults: defaults, words: .staged)
-            let notifications = try atNoon(reported(false), permissions(true, .granted))
-            notifications.report(fact: .permissionsChanged(accessibility: true, notifications: .denied))
+            let notifications = try atNoon(reported(false), permissions(.allApps, .granted))
+            notifications.report(fact: .permissionsChanged(browsers: .allApps, notifications: .denied))
             let login = try selfManaged(.notRegistered, reported(false), .command(.openAtLogin(.on)))
             login.report(fact: .loginItemChanged(item: .requiresApproval))
 

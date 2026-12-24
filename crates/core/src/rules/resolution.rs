@@ -2,8 +2,8 @@
 //! inheritance and reset results all read the same ordering and reasons.
 
 use nightcap_protocol::{
-    BundleId, Decision, Domain, Front, Inherited, Length, OnOff, Place, PlaceInFront, Reason,
-    ResetTo,
+    BundleId, Decision, Domain, Front, FrontWatch, Inherited, Length, OnOff, Place, PlaceInFront,
+    Reason, ResetTo,
 };
 
 use super::{World, set::RuleSet};
@@ -185,7 +185,7 @@ impl<'a> Resolution<'a> {
             })
     }
 
-    pub(super) fn front(&self, watching: bool) -> Front {
+    pub(super) fn front(&self, watch: FrontWatch) -> Front {
         let places = self
             .places
             .iter()
@@ -198,7 +198,7 @@ impl<'a> Resolution<'a> {
             .collect();
         Front {
             app: self.app.clone(),
-            watching,
+            watch,
             host: self.host.clone(),
             site: self.site.clone(),
             decision: self.decision(),

@@ -104,14 +104,14 @@ impl Inner {
             Fact::Launched => return self.launched().into_iter().collect(),
             Fact::AppActivated {
                 bundle_id,
-                is_browser,
-            } => self.app_activated(bundle_id, is_browser),
+                browser_pid,
+            } => self.app_activated(bundle_id, browser_pid),
             Fact::HostChanged { generation, host } => self.host_changed(generation, host),
             Fact::LoginItemChanged { item } => self.setup.login_item_changed(item),
             Fact::PermissionsChanged {
-                accessibility,
+                browsers,
                 notifications,
-            } => self.setup.permissions_changed(accessibility, notifications),
+            } => self.setup.permissions_changed(browsers, notifications),
             Fact::StatusChanged {
                 enabled,
                 schedule,

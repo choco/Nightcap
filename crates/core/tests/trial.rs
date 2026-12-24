@@ -15,10 +15,10 @@ use nightcap_protocol::{
 };
 
 use common::{
-    FIGMA_OFF, activate, activate_browser_event, ad_hoc, add_rule, app_rule, at, begin_trial,
-    custom_hours, domain, echo, end_trial, figma, figma_app, kept_ad_hoc, late, mail, minutes,
-    off_by_the_schedule, on_by_the_schedule, refusal, report, report_host, resettable, rules, send,
-    set, switched, until, until_turn, written, yours,
+    FIGMA_OFF, accessibility_granted, activate, activate_browser_event, ad_hoc, add_rule, app_rule,
+    at, begin_trial, custom_hours, domain, echo, end_trial, figma, figma_app, kept_ad_hoc, late,
+    mail, minutes, off_by_the_schedule, on_by_the_schedule, refusal, report, report_host,
+    resettable, rules, send, set, switched, until, until_turn, written, yours,
 };
 
 /// The app the trials here give a rule.
@@ -552,6 +552,7 @@ fn mid_trial_a_rule_from_the_cli_is_the_trials_and_its_snooze_the_users() {
 fn trial_in_safari() -> Scenario {
     on_by_the_schedule()
         .config("websites = true\n")
+        .then(accessibility_granted())
         .then(AppCommand::BeginTrial { stands_in: false })
         .then(activate_browser_event("com.apple.Safari"))
 }

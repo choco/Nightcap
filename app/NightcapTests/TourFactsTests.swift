@@ -87,7 +87,7 @@ struct TourFactsTests {
 
     @Test func theSitesOwnRuleShowsInItsFactsAndATapChangesOnlyTheSwitch() throws {
         let core = try onByTheSchedule(
-            config: "websites = true\n", tourBegun, front("com.apple.Safari", browser: true),
+            config: "websites = true\n", accessibilityGranted, tourBegun, front("com.apple.Safari", browser: true),
             host("www.nightcap.choco.me"))
         let always = try #require(core.siteRow).action(titled: "Always")
         #expect(always.command == .addRule(identity: .domain(site), says: .off))

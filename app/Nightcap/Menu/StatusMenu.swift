@@ -8,7 +8,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     /// The core's latest snapshot, which the menu takes as it opens.
     private let current: () -> Snapshot
-    private let accessibilityScope: () -> AccessibilityScope
     private let icons: SiteIcons
     private let words = Wording.system
     private let choose: (Command) -> Void
@@ -75,7 +74,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     init(
         _ snapshot: Snapshot,
         current: @escaping () -> Snapshot,
-        accessibilityScope: @escaping () -> AccessibilityScope,
         icons: SiteIcons,
         choose: @escaping (Command) -> Void,
         allowBrowser: @escaping (_ bundleId: String) -> Void,
@@ -84,7 +82,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         onClose: @escaping () -> Void
     ) {
         self.current = current
-        self.accessibilityScope = accessibilityScope
         self.icons = icons
         self.choose = choose
         self.allowBrowser = allowBrowser
@@ -149,9 +146,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     /// The menu `snapshot` decides as it's drawn, with the front app by its name.
     private func decide(_ snapshot: Snapshot) -> Menu {
-        Menu(
-            snapshot, now: Date(), appName: Apps.runningName(of:), words: words,
-            accessibilityScope: accessibilityScope())
+        Menu(snapshot, now: Date(), appName: Apps.runningName(of:), words: words)
     }
 
     private static func strength(in menu: Menu) -> UInt8? {

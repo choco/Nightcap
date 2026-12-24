@@ -6,15 +6,16 @@ mod common;
 
 use nightcap_core::{Cause, Effect, Fact, Reply, Scenario, Staged, SwitchedBy, normalize_domain};
 use nightcap_protocol::{
-    AccessibilityDetail, AdHocRulesDetail, CheckDetail, CheckKind, CheckState, Command,
-    ConfigFileDetail, ExportFormat, FileError, NightShiftDetail, NotSelfManaged,
+    AccessibilityDetail, AdHocRulesDetail, AllowedBrowsers, CheckDetail, CheckKind, CheckState,
+    Command, ConfigFileDetail, ExportFormat, FileError, NightShiftDetail, NotSelfManaged,
     NotificationPermission, NotificationsDetail, OnOff, Position, Refusal, Request, Schedule,
     WebsiteChecking,
 };
 
 use common::{
-    FIGMA_OFF, add_rule, at, check, custom_hours, domain, figma, found, noon, on_by_the_schedule,
-    permissions, refusal, report_zurich_sun, reported, send,
+    FIGMA_OFF, accessibility_granted, activate_browser_event, add_rule, at, check, custom_hours,
+    domain, figma, found, noon, on_by_the_schedule, only, permissions, refusal, report_zurich_sun,
+    reported, send,
 };
 
 #[test]
@@ -67,7 +68,7 @@ fn set_aside() -> Option<(CheckDetail, CheckState)> {
 #[test]
 fn missing_accessibility_is_a_problem_only_while_website_checking_is_on() {
     let staged = noon().stage().unwrap();
-    staged.report(permissions(false, NotificationPermission::Granted));
+    staged.report(permissions(only(&[]), NotificationPermission::Granted));
 
     assert_eq!(
         found(&staged, CheckKind::Accessibility),
@@ -78,7 +79,10 @@ fn missing_accessibility_is_a_problem_only_while_website_checking_is_on() {
         found(&staged, CheckKind::Accessibility),
         accessibility(AccessibilityDetail::NotAllowed, CheckState::Drifted)
     );
-    staged.report(permissions(true, NotificationPermission::Granted));
+    staged.report(permissions(
+        AllowedBrowsers::AllApps,
+        NotificationPermission::Granted,
+    ));
     assert_eq!(
         found(&staged, CheckKind::Accessibility),
         accessibility(AccessibilityDetail::Allowed, CheckState::Ok)
@@ -86,25 +90,79 @@ fn missing_accessibility_is_a_problem_only_while_website_checking_is_on() {
 }
 
 #[test]
+fn accessibility_for_some_browsers_alone_is_no_problem_whichever_is_in_front() {
+    let staged = noon().config("websites = true\n").stage().unwrap();
+    staged.report(permissions(
+        only(&["com.apple.Safari"]),
+        NotificationPermission::Granted,
+    ));
+
+    for browser in ["com.apple.Safari", "com.google.Chrome"] {
+        staged.report(activate_browser_event(browser));
+
+        assert_eq!(
+            found(&staged, CheckKind::Accessibility),
+            accessibility(AccessibilityDetail::ChosenBrowsers, CheckState::Ok),
+            "{browser}"
+        );
+    }
+    staged.report(permissions(only(&[]), NotificationPermission::Granted));
+    assert_eq!(
+        found(&staged, CheckKind::Accessibility),
+        accessibility(AccessibilityDetail::NotAllowed, CheckState::Drifted)
+    );
+}
+
+#[test]
+fn notifications_go_unmentioned_until_the_shell_reads_them() {
+    let staged = noon().stage().unwrap();
+    staged.report(accessibility_granted());
+
+    let staged = staged.restart();
+    staged.report(Fact::PermissionsChanged {
+        browsers: AllowedBrowsers::AllApps,
+        notifications: None,
+    });
+
+    assert_eq!(
+        found(&staged, CheckKind::Accessibility),
+        accessibility(AccessibilityDetail::NotNeeded, CheckState::Off)
+    );
+    assert_eq!(found(&staged, CheckKind::Notifications), None);
+}
+
+#[test]
 fn notifications_switched_off_after_being_allowed_are_a_problem() {
     let staged = noon().stage().unwrap();
 
-    staged.report(permissions(true, NotificationPermission::Denied));
+    staged.report(permissions(
+        AllowedBrowsers::AllApps,
+        NotificationPermission::Denied,
+    ));
     assert_eq!(
         found(&staged, CheckKind::Notifications),
         notifications(NotificationsDetail::Off, CheckState::Off)
     );
-    staged.report(permissions(true, NotificationPermission::Granted));
+    staged.report(permissions(
+        AllowedBrowsers::AllApps,
+        NotificationPermission::Granted,
+    ));
     assert_eq!(
         found(&staged, CheckKind::Notifications),
         notifications(NotificationsDetail::Allowed, CheckState::Ok)
     );
-    staged.report(permissions(true, NotificationPermission::Denied));
+    staged.report(permissions(
+        AllowedBrowsers::AllApps,
+        NotificationPermission::Denied,
+    ));
     let drifted = notifications(NotificationsDetail::SwitchedOff, CheckState::Drifted);
     assert_eq!(found(&staged, CheckKind::Notifications), drifted);
 
     let staged = staged.restart_at(at("2026-10-16T12:10:00+02:00"));
-    staged.report(permissions(true, NotificationPermission::Denied));
+    staged.report(permissions(
+        AllowedBrowsers::AllApps,
+        NotificationPermission::Denied,
+    ));
     assert_eq!(found(&staged, CheckKind::Notifications), drifted);
 }
 
@@ -181,7 +239,7 @@ fn night_shift_missing_on_this_mac_is_broken() {
 fn stopping_website_checking_settles_missing_accessibility() {
     let staged = noon().config("").stage().unwrap();
     _ = staged.send(Command::Websites(OnOff::On));
-    staged.report(permissions(false, NotificationPermission::Granted));
+    staged.report(permissions(only(&[]), NotificationPermission::Granted));
 
     assert_eq!(
         found(&staged, CheckKind::Accessibility),
@@ -206,7 +264,7 @@ fn stopping_website_checking_settles_missing_accessibility() {
 #[test]
 fn a_fix_whose_command_is_refused_is_replied_to_with_why() {
     let set_in_config = noon().config("websites = true\n").stage().unwrap();
-    set_in_config.report(permissions(false, NotificationPermission::Granted));
+    set_in_config.report(permissions(only(&[]), NotificationPermission::Granted));
     let managed = noon().stage().unwrap();
 
     let (stopped, _) = set_in_config.send(Command::Websites(OnOff::Off));
@@ -227,8 +285,14 @@ fn a_fix_whose_command_is_refused_is_replied_to_with_why() {
 #[test]
 fn keeping_notifications_off_settles_them_switched_off() {
     let staged = noon().stage().unwrap();
-    staged.report(permissions(true, NotificationPermission::Granted));
-    staged.report(permissions(true, NotificationPermission::Denied));
+    staged.report(permissions(
+        AllowedBrowsers::AllApps,
+        NotificationPermission::Granted,
+    ));
+    staged.report(permissions(
+        AllowedBrowsers::AllApps,
+        NotificationPermission::Denied,
+    ));
 
     assert_eq!(
         found(&staged, CheckKind::Notifications),
@@ -239,14 +303,20 @@ fn keeping_notifications_off_settles_them_switched_off() {
     assert_eq!(found(&staged, CheckKind::Notifications), kept_off);
 
     let staged = staged.restart_at(at("2026-10-16T12:10:00+02:00"));
-    staged.report(permissions(true, NotificationPermission::Denied));
+    staged.report(permissions(
+        AllowedBrowsers::AllApps,
+        NotificationPermission::Denied,
+    ));
     assert_eq!(found(&staged, CheckKind::Notifications), kept_off);
 }
 
 #[test]
 fn notifications_that_arent_switched_off_cant_be_kept_off() {
     let staged = noon().stage().unwrap();
-    staged.report(permissions(true, NotificationPermission::Granted));
+    staged.report(permissions(
+        AllowedBrowsers::AllApps,
+        NotificationPermission::Granted,
+    ));
 
     let (_, response) = send(&staged, Command::KeepNotificationsOff);
 
@@ -256,7 +326,10 @@ fn notifications_that_arent_switched_off_cant_be_kept_off() {
             check: CheckKind::Notifications
         }
     );
-    staged.report(permissions(true, NotificationPermission::Denied));
+    staged.report(permissions(
+        AllowedBrowsers::AllApps,
+        NotificationPermission::Denied,
+    ));
     assert_eq!(
         found(&staged, CheckKind::Notifications),
         notifications(NotificationsDetail::SwitchedOff, CheckState::Drifted)

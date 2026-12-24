@@ -71,8 +71,9 @@ struct Notice: Equatable {
         case .configFile(.error(let error)): notice = words.configInvalid(error)
         case .adHocRules(.off(let error)): notice = words.adHocRulesOff(error)
         case .nightShift(.available), .nightShift(.unavailable), .accessibility(.allowed),
-            .accessibility(.notNeeded), .notifications, .openAtLogin(.opens), .openAtLogin(.awaitingApproval),
-            .openAtLogin(.off), .configFile(.valid), .configFile(.missing), .adHocRules(.on):
+            .accessibility(.chosenBrowsers), .accessibility(.notNeeded), .notifications, .openAtLogin(.opens),
+            .openAtLogin(.awaitingApproval), .openAtLogin(.off), .configFile(.valid), .configFile(.missing),
+            .adHocRules(.on):
             return nil
         }
         self.init(title: notice.title, body: notice.body)

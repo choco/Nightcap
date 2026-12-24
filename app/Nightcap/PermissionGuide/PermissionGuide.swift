@@ -1,4 +1,5 @@
 import AppKit
+import NightcapCore
 
 /// A floating panel that stays visible beside System Settings while the user allows Nightcap for
 /// their browsers on macOS 27.3 and later (ADR-0012). Built on `FloatingPanel`, so it floats over
@@ -11,18 +12,21 @@ final class PermissionGuide {
 
     private let panel = FloatingPanel()
     private let words = Wording.system
+    /// The supported browsers on this Mac, as it has them now.
+    private let installedBrowsers: () -> [InstalledBrowser]
     private let openSystemSettings: () -> Void
     private let onClose: () -> Void
     private var flow: PermissionGuideFlow
     private var drawn: PermissionGuideFlow?
 
     init(
-        scope: AccessibilityScope,
-        targetBundleId: String? = nil,
+        _ snapshot: Snapshot,
+        installedBrowsers: @escaping () -> [InstalledBrowser],
         openSystemSettings: @escaping () -> Void,
         onClose: @escaping () -> Void
     ) {
-        self.flow = PermissionGuideFlow(scope: scope, targetBundleId: targetBundleId)
+        flow = PermissionGuideFlow(snapshot, installedBrowsers: installedBrowsers())
+        self.installedBrowsers = installedBrowsers
         self.openSystemSettings = openSystemSettings
         self.onClose = onClose
     }
@@ -30,8 +34,8 @@ final class PermissionGuide {
     var isVisible: Bool { panel.isVisible }
 
     /// Shows the guide at the top right of the screen, out of System Settings' way.
-    func show(scope: AccessibilityScope, targetBundleId: String? = nil) {
-        flow.update(scope: scope)
+    func show(_ snapshot: Snapshot, targetBundleId: String?) {
+        flow.update(snapshot, installedBrowsers: installedBrowsers())
         flow.retarget(targetBundleId)
         let wasVisible = panel.isVisible
         draw()
@@ -39,10 +43,10 @@ final class PermissionGuide {
         panel.orderFrontRegardless()
     }
 
-    /// Updates the guide as macOS reports a new per-browser permission scope.
-    func refresh(_ scope: AccessibilityScope) {
+    /// Updates the guide to the grants as `snapshot` has them.
+    func refresh(_ snapshot: Snapshot) {
         guard panel.isVisible else { return }
-        flow.update(scope: scope)
+        flow.update(snapshot, installedBrowsers: installedBrowsers())
         guard flow != drawn else { return }
         draw()
     }
@@ -211,8 +215,8 @@ final class PermissionGuide {
     }
 
     #if DEBUG
-    func snapshot(_ flow: PermissionGuideFlow) -> Data? {
-        self.flow = flow
+    func snapshot(target: String?) -> Data? {
+        flow.retarget(target)
         let view = content()
         return SnapshotBackdrop.png(of: view, size: view.fittingSize)
     }

@@ -43,8 +43,8 @@ enum SnapshotRenderer {
                         .statusChanged(
                             enabled: true, schedule: .sunsetToSunrise, sunScheduleSetAside: false, writtenAt: nil,
                             switchedBy: .schedule)),
-                    .fact(.permissionsChanged(accessibility: false, notifications: .granted)),
-                    .fact(.permissionsChanged(accessibility: false, notifications: .denied)),
+                    .fact(.permissionsChanged(browsers: .only([]), notifications: .granted)),
+                    .fact(.permissionsChanged(browsers: .only([]), notifications: .denied)),
                     .fact(.loginItemChanged(item: .enabled)),
                     .command(.websites(.on)),
                     .command(.addRule(identity: .app("com.apple.Photos"), says: .off)),
@@ -59,18 +59,12 @@ enum SnapshotRenderer {
         let icons = SiteIcons(
             directory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), online: false)
         let sampleBrowsers = [
-            BrowserAccess(bundleId: "com.apple.Safari", name: "Safari", allowed: false, isDefault: true),
-            BrowserAccess(bundleId: "com.google.Chrome", name: "Chrome", allowed: false, isDefault: false),
+            InstalledBrowser(bundleId: "com.apple.Safari", name: "Safari", isDefault: true),
+            InstalledBrowser(bundleId: "com.google.Chrome", name: "Chrome", isDefault: false),
         ]
-        let sampleScope: AccessibilityScope =
-            if #available(macOS 27.3, *) {
-                .perApp(browsers: sampleBrowsers, allApps: false)
-            } else {
-                .legacy(granted: false)
-            }
         let window = SettingsWindow(
             current: { settingsCore.snapshot() },
-            accessibilityScope: { sampleScope },
+            installedBrowsers: { sampleBrowsers },
             icons: icons, choose: { _ in },
             perform: { _ in },
             checkForUpdates: {}, export: { _ in "" }, takeTour: {}, onClose: {})
@@ -104,7 +98,7 @@ enum SnapshotRenderer {
                 sun: Sun(sunset: today(18, 41), sunrise: today(7, 52)),
                 now: { evening },
                 shortcut: shortcut,
-                accessibilityScope: sampleScope,
+                installedBrowsers: { sampleBrowsers },
                 askForAccessibility: {}, choose: { _ in }, askForNotifications: {}, onFinish: { _ in })
         }
         let newUser = steps(.off)
@@ -169,35 +163,18 @@ enum SnapshotRenderer {
                     "app-point-out-\(state)-\(appearance).png",
                     SnapshotBackdrop.png(of: content.view, size: content.size))
             }
-            let guide = PermissionGuide(
-                scope: .perApp(browsers: sampleBrowsers, allApps: false),
-                openSystemSettings: {}, onClose: {})
-            let partialBrowsers = [
-                BrowserAccess(bundleId: "com.apple.Safari", name: "Safari", allowed: true, isDefault: true),
-                BrowserAccess(bundleId: "com.google.Chrome", name: "Chrome", allowed: false, isDefault: false),
-            ]
-            let allAllowedBrowsers = [
-                BrowserAccess(bundleId: "com.apple.Safari", name: "Safari", allowed: true, isDefault: true),
-                BrowserAccess(bundleId: "com.google.Chrome", name: "Chrome", allowed: true, isDefault: false),
-            ]
-            write(
-                "app-permission-guide-waiting-\(appearance).png",
-                guide.snapshot(
-                    PermissionGuideFlow(
-                        scope: .perApp(browsers: sampleBrowsers, allApps: false),
-                        targetBundleId: "com.apple.Safari")))
-            write(
-                "app-permission-guide-partial-\(appearance).png",
-                guide.snapshot(
-                    PermissionGuideFlow(
-                        scope: .perApp(browsers: partialBrowsers, allApps: false),
-                        targetBundleId: nil)))
-            write(
-                "app-permission-guide-allowed-\(appearance).png",
-                guide.snapshot(
-                    PermissionGuideFlow(
-                        scope: .perApp(browsers: allAllowedBrowsers, allApps: false),
-                        targetBundleId: nil)))
+            let guide = { (state: String, allowed: [String], target: String?) in
+                let core = try! Core.staged(
+                    scenario: Scenario(
+                        now: evening,
+                        steps: [.fact(.permissionsChanged(browsers: .only(allowed), notifications: .granted))]))
+                let guide = PermissionGuide(
+                    core.snapshot(), installedBrowsers: { sampleBrowsers }, openSystemSettings: {}, onClose: {})
+                write("app-permission-guide-\(state)-\(appearance).png", guide.snapshot(target: target))
+            }
+            guide("waiting", [], "com.apple.Safari")
+            guide("partial", ["com.apple.Safari"], nil)
+            guide("allowed", ["com.apple.Safari", "com.google.Chrome"], nil)
         }
         for icon in [Menu.Moon.on, .off, .forcedOff] {
             for problems in [false, true] {

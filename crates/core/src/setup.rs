@@ -3,14 +3,15 @@
 
 pub(crate) mod checks;
 
-use nightcap_protocol::{LoginItem, NotificationPermission};
+use nightcap_protocol::{AllowedBrowsers, BundleId, LoginItem, NotificationPermission};
 
 /// The grants and the login item as macOS last reported them, and sunset to sunrise set aside,
 /// each with the choice its check compares it with.
 pub(crate) struct SetupState {
-    /// None until the shell first reports it.
-    pub(crate) accessibility: Option<bool>,
-    pub(crate) notifications: NotificationPermission,
+    /// None until the shell first reports them.
+    pub(crate) browsers: Option<AllowedBrowsers>,
+    /// None until the shell first reads them.
+    pub(crate) notifications: Option<NotificationPermission>,
     /// See `saved_state::Persisted::notifications_wanted`.
     pub(crate) notifications_wanted: bool,
     /// None until the shell first reports it.
@@ -35,18 +36,29 @@ impl SetupState {
 
     pub(crate) fn permissions_changed(
         &mut self,
-        accessibility: bool,
-        notifications: NotificationPermission,
+        browsers: AllowedBrowsers,
+        notifications: Option<NotificationPermission>,
     ) {
+        let readable = match &browsers {
+            AllowedBrowsers::AllApps => "all apps".to_owned(),
+            AllowedBrowsers::Only(allowed) => format!("browsers, {}", allowed.len()),
+        };
         tracing::info!(
-            "permissions: accessibility {accessibility}, notifications {notifications:?}"
+            "permissions: accessibility for {readable}, notifications {notifications:?}"
         );
-        self.accessibility = Some(accessibility);
+        self.browsers = Some(browsers);
         self.notifications = notifications;
         // Allowed notifications become the user's wish, however they got allowed.
-        if notifications == NotificationPermission::Granted {
+        if notifications == Some(NotificationPermission::Granted) {
             self.notifications_wanted = true;
         }
+    }
+
+    /// Whether macOS lets Nightcap read this browser: none until the shell reports the grants.
+    pub(crate) fn may_read(&self, browser: &BundleId) -> bool {
+        self.browsers
+            .as_ref()
+            .is_some_and(|browsers| browsers.allows(browser.clone()))
     }
 
     /// Whether macOS has sunset to sunrise set aside, as a status callback reports it with the

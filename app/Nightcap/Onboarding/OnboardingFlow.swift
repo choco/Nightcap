@@ -135,8 +135,8 @@ final class OnboardingFlow {
     private var ruleRows: [Settings.RuleRow]
     /// The grants, as the snapshot onboarding last took has them.
     private var permissions: Permissions
-    /// Per-browser access on macOS 27.3 and later, or `.legacy` on earlier macOS (ADR-0012).
-    private(set) var accessibilityScope: AccessibilityScope
+    /// The browsers Nightcap may read, as the snapshot onboarding last took has them (ADR-0012).
+    private(set) var grants: BrowserGrants
     /// Whether the config sets website checking, as the snapshot onboarding last took has it.
     private var configSetsWebsites: Bool
     /// Whether the core takes a new rule, as the snapshot onboarding last took has it.
@@ -149,15 +149,16 @@ final class OnboardingFlow {
 
     /// `snapshot` is the core as onboarding opens, which decides what onboarding asks this user
     /// and has the rules and the grants as they stand. `apps` are the bundle IDs of the suggested
-    /// apps the grid shows, and `sites` the suggested sites' domains; `words` say where a rule
+    /// apps the grid shows, `sites` the suggested sites' domains, and `installedBrowsers` the
+    /// supported browsers on this Mac; `words` say where a rule
     /// comes from; `choose` sends a command to the core, as the menu does; `onFinish` runs once
     /// onboarding finishes, with the website checking it sent, if any.
     init(
         _ snapshot: Snapshot,
         apps: [String],
         sites: [String],
+        installedBrowsers: [InstalledBrowser],
         words: Wording,
-        accessibilityScope: AccessibilityScope? = nil,
         askForAccessibility: @escaping () -> Void,
         choose: @escaping (Command) -> Void,
         askForNotifications: @escaping () -> Void,
@@ -166,7 +167,7 @@ final class OnboardingFlow {
         setup = Setup(snapshot)
         ruleRows = Settings.rows(of: snapshot.rules().rules, words: words)
         permissions = snapshot.checks().permissions
-        self.accessibilityScope = accessibilityScope ?? .legacy(granted: permissions.accessibility)
+        grants = BrowserGrants(snapshot, installed: installedBrowsers)
         configSetsWebsites = setup.websitesFromConfig != nil
         rulesCanChange = snapshot.rulesCanChange()
         self.words = words
@@ -196,14 +197,10 @@ final class OnboardingFlow {
     /// the one each redraw after an outcome hands on. What onboarding asks stays as it opened.
     /// The Accessibility page gives way to the sites as the grant arrives while it doesn't show;
     /// while it shows, it shows the grant first (`grantArrived`).
-    func refresh(_ snapshot: Snapshot, accessibilityScope: AccessibilityScope? = nil) {
+    func refresh(_ snapshot: Snapshot, installedBrowsers: [InstalledBrowser]) {
         ruleRows = Settings.rows(of: snapshot.rules().rules, words: words)
         permissions = snapshot.checks().permissions
-        if let accessibilityScope {
-            self.accessibilityScope = accessibilityScope
-        } else if !self.accessibilityScope.isPerApp {
-            self.accessibilityScope = .legacy(granted: permissions.accessibility)
-        }
+        grants = BrowserGrants(snapshot, installed: installedBrowsers)
         configSetsWebsites = snapshot.config().websites != nil
         rulesCanChange = snapshot.rulesCanChange()
         if step != .websites, page == .accessibility, accessibilityGranted {
@@ -212,7 +209,7 @@ final class OnboardingFlow {
         }
     }
 
-    var accessibilityGranted: Bool { accessibilityScope.granted }
+    var accessibilityGranted: Bool { grants.granted }
     /// Whether notifications are allowed, denied or not asked for yet.
     var notifications: NotificationPermission { permissions.notifications }
 
@@ -308,17 +305,14 @@ final class OnboardingFlow {
         case .websites:
             switch page {
             case .ask: Footer(secondary: .notNow, primary: .turnOnWebsites)
-            case .accessibility where accessibilityScope.isPerApp && accessibilityGranted:
-                Footer(
-                    secondary: accessibilityScope.allBrowsersAllowed ? nil : .allowMoreBrowsers,
-                    primary: .continue)
-            case .accessibility where accessibilityScope.isPerApp && accessibilityScope.browsers.isEmpty:
+            case .accessibility where words.perAppAccessibility && accessibilityGranted:
+                Footer(secondary: grants.allBrowsersAllowed ? nil : .allowMoreBrowsers, primary: .continue)
+            case .accessibility where words.perAppAccessibility && grants.browsers.isEmpty:
                 Footer(primary: .notNow)
-            case .accessibility where accessibilityScope.isPerApp:
+            case .accessibility where words.perAppAccessibility:
                 Footer(
                     secondary: .notNow,
-                    primary: .allowBrowser(
-                        name: accessibilityScope.browsers.count == 1 ? accessibilityScope.browsers[0].name : nil))
+                    primary: .allowBrowser(name: grants.browsers.count == 1 ? grants.browsers[0].name : nil))
             case .accessibility where waitingForAccessibility || accessibilityGranted: Footer(primary: .waiting)
             case .accessibility: Footer(secondary: .notNow, primary: .allowAccessibility)
             case .sites: Footer(secondary: .notNow, primary: .addRules(count: adding.count))
@@ -460,7 +454,7 @@ final class OnboardingFlow {
     /// every installed browser is allowed; when some remain, the user can allow another or click
     /// Continue.
     func grantArrived() -> Bool {
-        guard step == .websites, page == .accessibility, accessibilityScope.allBrowsersAllowed else { return false }
+        guard step == .websites, page == .accessibility, grants.allBrowsersAllowed else { return false }
         waitingForAccessibility = false
         return true
     }

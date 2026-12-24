@@ -6,9 +6,9 @@ use std::sync::{Arc, Mutex};
 use jiff::Timestamp;
 
 use nightcap_protocol::{
-    About, Answer, Checks, ConfigState, ExportFormat, Front, NightShiftState, OnOff, Payload,
-    Permissions, Preferences, Query, Response, RuleIdentity, Rules, Schedule, TrialState,
-    WebsiteChecking,
+    About, AllowedBrowsers, Answer, Checks, ConfigState, ExportFormat, Front, NightShiftState,
+    OnOff, Payload, Permissions, Preferences, Query, Response, RuleIdentity, Rules, Schedule,
+    TrialState, WebsiteChecking,
 };
 
 use crate::lock::lock;
@@ -97,7 +97,7 @@ impl Snapshot {
                 next_on: timeline.next_turn(facts.applied_until, OnOff::Off),
                 next_off: timeline.next_turn(facts.applied_until, OnOff::On),
             },
-            front: (inner.rules).front(&facts.world(now), inner.watching.is_watching()),
+            front: (inner.rules).front(&facts.world(now), inner.front_watch()),
             rules: inner.rules.rules(),
             config: ConfigState {
                 path: inner.files.path(File::Config).display().to_string(),
@@ -115,8 +115,9 @@ impl Snapshot {
             checks: Checks {
                 checks: inner.checks(now),
                 permissions: Permissions {
-                    accessibility: inner.setup.accessibility == Some(true),
-                    notifications: inner.setup.notifications,
+                    browsers: (inner.setup.browsers.clone())
+                        .unwrap_or_else(|| AllowedBrowsers::Only(Vec::new())),
+                    notifications: inner.setup.notifications.unwrap_or_default(),
                     login_item: inner.setup.login_item,
                 },
             },

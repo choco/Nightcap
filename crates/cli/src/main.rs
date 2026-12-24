@@ -447,7 +447,7 @@ mod tests {
             })
             .then(Fact::AppActivated {
                 bundle_id: Some(bundle_id.to_owned()),
-                is_browser: false,
+                browser_pid: None,
             })
     }
 
