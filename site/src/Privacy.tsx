@@ -39,7 +39,9 @@ export function Privacy() {
 				</li>
 				<li>
 					<code>~/Library/Caches/io.github.choco.nightcap/</code>, the icons of
-					the sites it shows.
+					the sites it shows, each in a file named by its site, and an empty
+					file for a site that had none. When Nightcap starts, it deletes the
+					ones over a month old.
 				</li>
 				<li>
 					<code>~/Library/Preferences/io.github.choco.nightcap.plist</code>, its
@@ -62,9 +64,10 @@ export function Privacy() {
 			<p>
 				With it on, Nightcap reads the address of the front tab in the browser
 				in front, keeps only the site's name, such as <code>figma.com</code>,
-				and forgets the rest of the address. It doesn't read the page, its
-				title, your other tabs or your history. macOS's log shows the site as{" "}
-				<code>&lt;private&gt;</code>.
+				and forgets the rest of the address. A tab in a private window counts
+				like any other. It doesn't read the page, its title, your other tabs or
+				your history. macOS's log shows the site as <code>&lt;private&gt;</code>
+				.
 			</p>
 
 			<h2>What Nightcap asks the internet</h2>
@@ -80,11 +83,15 @@ export function Privacy() {
 				</li>
 				<li>
 					<strong>Site icons.</strong> With website checking on, the menu and
-					Settings show sites' own icons. Nightcap asks a site for its icon, the
-					site in front or one your rules name, without cookies, and keeps it
-					for a month. Onboarding shows the icons of the sites it suggests, the
-					same for everyone, such as youtube.com and figma.com. A site sees the
-					request come from your Mac, as it does when you visit it.
+					Settings show sites' own icons. When you open the menu, Nightcap asks
+					the site in front, in a private window too, and the sites your rules
+					name. It loads a site's home page, then an icon that page names, which
+					can be on another host, such as the site's CDN, or the site's{" "}
+					<code>favicon.ico</code>. It sends no cookies. It asks again once the
+					icon is a month old, or a day after it found none. Onboarding shows
+					the icons of the sites it suggests, the same for everyone, such as
+					youtube.com and figma.com. Each host sees the request come from your
+					Mac, as it does when you visit the site.
 				</li>
 			</ul>
 			<p>

@@ -131,7 +131,7 @@ enum SnapshotRenderer {
         let tour = Tour(
             shortcut: shortcut,
             browser: "Safari",
-            press: {}, release: {}, begin: { _ in }, onEnd: { _ in })
+            press: { _ in }, release: { _ in }, begin: { _ in }, onEnd: { _ in })
         let away = TourPlace(inFront: false, rule: nil, snoozed: false)
         let inFront = TourPlace(inFront: true, rule: nil, snoozed: false)
         let ruled = TourPlace(inFront: false, rule: .off, snoozed: false)

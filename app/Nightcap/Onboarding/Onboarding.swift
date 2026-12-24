@@ -62,8 +62,8 @@ final class Onboarding: NSObject, NSWindowDelegate {
     private var pageArea: NSView?
     /// The apps in the grid, each made once, since it loads its icon.
     private var appItems: [RuleIdentity: GridItem]
-    /// A redraw for arriving icons is on its way.
-    private var redrawing = false
+    /// The shown page's site tiles, by host, which take their icons as they arrive.
+    private var siteTiles: [String: Tile] = [:]
     /// The sites page was drawn last, so redrawing it asks for no icons.
     private var showingSites = false
     /// What the page last drew of the rules: the suggestions with where their rules come from,
@@ -196,15 +196,11 @@ final class Onboarding: NSObject, NSWindowDelegate {
     }
     #endif
 
-    /// Redraws the sites page with the icons that just arrived, which come close together, once.
-    func iconArrived() {
-        guard flow.step == .websites, flow.page == .sites, !redrawing else { return }
-        redrawing = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            guard let self else { return }
-            redrawing = false
-            if flow.step == .websites, flow.page == .sites { draw() }
-        }
+    /// Puts a site's icon that just arrived in its tile, if the page shows one. The page isn't
+    /// redrawn, so a click in progress isn't lost.
+    func iconArrived(_ site: String) {
+        guard let tile = siteTiles[site], let icon = icons.icon(for: site) else { return }
+        tile.show(icon)
     }
 
     /// A footer's button, the window's own or the flow's, then the step it leads to.
@@ -242,6 +238,7 @@ final class Onboarding: NSObject, NSWindowDelegate {
         stage.strength = flow.strength
         stage.show(scene)
         pageArea.subviews.forEach { $0.removeFromSuperview() }
+        siteTiles = [:]
         pageArea.addPinned(pageView())
     }
 
@@ -512,11 +509,13 @@ final class Onboarding: NSObject, NSWindowDelegate {
     private func grid(_ suggestions: [OnboardingFlow.Suggestion], _ items: [RuleIdentity: GridItem]) -> NSView {
         let cells = suggestions.compactMap { suggestion -> GridCell? in
             guard let item = items[suggestion.identity] else { return nil }
-            return GridCell(item, ruled: suggestion.ruled, ticked: flow.isTicked(suggestion)) { [weak self] in
+            let cell = GridCell(item, ruled: suggestion.ruled, ticked: flow.isTicked(suggestion)) { [weak self] in
                 guard let self else { return }
                 flow.toggle(suggestion)
                 draw()
             }
+            if let tile = cell.siteTile { siteTiles[item.id] = tile }
+            return cell
         }
         return grid(cells, perRow: 3)
     }

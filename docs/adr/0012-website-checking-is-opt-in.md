@@ -18,8 +18,9 @@ Nightcap tracks and requests the grant according to the macOS version:
 
 The shell's browser watcher runs on its own thread with its own run loop:
 
-- it attaches an Accessibility observer to a browser when the core starts watching it, and removes the observer when the core stops;
-- on focus and title changes, it reads the loaded document's URL from the browser's web area, with a short timeout per element. The address bar's text is never read, since it changes with every keystroke while the user types;
+- it reads the page as the core starts watching a browser, then attaches an Accessibility observer to it and reads again, and removes the observer when the core stops. The core writes nothing until the first read, unless a command asks for a change, so that read waits for nothing else;
+- a browser that can't take the observer yet is asked again every quarter of a second for ten seconds, as while it launches, then every five seconds, as while it hangs;
+- on focus and title changes, it reads the loaded document's URL from the browser's web area, with a short timeout on every call to the browser, the observer's included, so a hung one holds the thread for a fraction of a second at a time. The address bar's text is never read, since it changes with every keystroke while the user types;
 - each result is tagged with the generation it was watched under, then hopped to the main thread;
 - the core drops results from older generations, and keeps the previous state while a read is in flight. If a read times out, only app rules apply;
 - a command that changes a rule, such as the switch, a temporary rule or a reset, ends the wait for that watch's first read. The wait only keeps an app switch from flashing Night Shift, and a user who just asked for a change expects it at once. It ends rather than being passed over once, because a write is asked again with each input until the status shows it (ADR-0004). The next watch waits for its own first read.

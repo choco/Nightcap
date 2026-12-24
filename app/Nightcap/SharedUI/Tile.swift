@@ -3,6 +3,8 @@ import AppKit
 /// A 26-point rounded tile for what has no app icon of its own: a site, by its own icon or the
 /// globe, or an app that isn't installed.
 final class Tile: NSView {
+    private let picture = NSImageView()
+
     convenience init(symbol: String) {
         self.init(
             image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil)!
@@ -21,23 +23,28 @@ final class Tile: NSView {
 
     /// A symbol in the secondary colour, at its own size, or a picture, such as a site's icon,
     /// at 16 points.
-    init(image: NSImage, tinted: Bool = false) {
+    private init(image: NSImage, tinted: Bool = false) {
         super.init(frame: .zero)
-        let view: NSImageView
-        if tinted {
-            view = NSImageView(image: image)
-            view.contentTintColor = .nightcapSecondary
-        } else {
-            view = NSImageView(icon: image, side: 16)
-        }
-        view.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(view)
+        picture.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(picture)
         NSLayoutConstraint.activate([
             widthAnchor.constraint(equalToConstant: 26),
             heightAnchor.constraint(equalToConstant: 26),
-            view.centerXAnchor.constraint(equalTo: centerXAnchor),
-            view.centerYAnchor.constraint(equalTo: centerYAnchor),
+            picture.centerXAnchor.constraint(equalTo: centerXAnchor),
+            picture.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+        if tinted {
+            picture.image = image
+            picture.contentTintColor = .nightcapSecondary
+        } else {
+            show(image)
+        }
+    }
+
+    /// Puts a site's icon that just arrived in place of the globe.
+    func show(_ icon: NSImage) {
+        picture.contentTintColor = nil
+        picture.show(icon: icon, side: 16)
     }
 
     required init?(coder: NSCoder) {

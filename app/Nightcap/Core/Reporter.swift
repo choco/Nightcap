@@ -14,9 +14,13 @@ final class Reporter {
     private let nightShift: NightShiftAdapter?
     private let accessibility: AccessibilityPermission
     private let loginItem: LoginItemAdapter
-    /// Re-reads the permissions every second while onboarding or Settings is open, and every 30
-    /// seconds otherwise: macOS posts nothing when notifications are switched in System Settings.
+    /// Re-reads the permissions every second while a window that shows them is open, and in the
+    /// background otherwise: macOS posts nothing when notifications are switched in System
+    /// Settings.
     private var permissionsPoll: Timer?
+    /// An app switch and the menu opening re-read them too, so this only catches what changes
+    /// while the user stays in one app.
+    private static let backgroundPoll: TimeInterval = 5 * 60
     /// What the core last heard, so an unchanged re-read sends nothing.
     private var reportedPermissions: (accessibility: Bool, notifications: NotificationPermission)?
     private var reportedLoginItem: LoginItem?
@@ -52,20 +56,19 @@ final class Reporter {
         // Onboarding, which the launch can open, asks about opening at login only where Nightcap
         // opens itself, and starts from where the login item stands.
         reportLoginItem()
-        // Every 30 seconds from here; onboarding, which the launch can open, has the permissions
-        // read every second.
-        pollPermissions(every: 30)
+        // Before the launch, which can open onboarding, whose permissions are read every second.
+        pollPermissions(every: Self.backgroundPoll)
         core.report(fact: .launched)
         // Once now, so status is right while the notification prompt waits for an answer.
         Task { await reportSystemState() }
         watchSystem()
     }
 
-    /// `closely` while onboarding or Settings, which show the permissions, is open: they're read
-    /// at once, then every second, and every 30 seconds otherwise.
+    /// `closely` while onboarding, Settings or the permission guide, which show the permissions,
+    /// is open: they're read at once, then every second.
     func watchPermissions(closely: Bool) {
         if closely { Task { await reportSystemState() } }
-        pollPermissions(every: closely ? 1 : 30)
+        pollPermissions(every: closely ? 1 : Self.backgroundPoll)
     }
 
     /// The macOS prompt, which shows only while notifications were never asked for, then a read
@@ -127,8 +130,8 @@ final class Reporter {
 
     /// CoreBrightness announces no strength change, so the strength is read whenever something
     /// may be about to show it: at launch, with every re-read of the permissions (the menu
-    /// opening, Settings or onboarding open, an app switch, and every 30 seconds otherwise), and
-    /// after each saved write. A read costs under a millisecond.
+    /// opening, a window that shows them open, an app switch, and every five minutes otherwise),
+    /// and after each saved write. A read costs under a millisecond.
     private func reportStrength() {
         guard let strength = nightShift?.strength else { return }
         reportStrength(strength)

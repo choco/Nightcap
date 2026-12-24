@@ -48,6 +48,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private struct Pointing {
         /// Watches the moon's window, which macOS moves as it places the moon.
         let follow: NSObjectProtocol
+        /// Runs once macOS has had `placementWait` to place the moon.
+        let placement: DispatchWorkItem
         let takeTour: () -> Void
         let onShown: () -> Void
         /// Nothing while macOS places the moon.
@@ -187,16 +189,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     /// under the menu bar at the right, until the moon arrives after all. `onShown` runs once the
     /// first is up and focused.
     func pointOut(takeTour: @escaping () -> Void, onShown: @escaping () -> Void) {
+        stopPointing()
         let follow = NotificationCenter.default.addObserver(
             forName: NSWindow.didMoveNotification, object: item.button?.window, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.moonMoved() }
         }
-        pointing = Pointing(follow: follow, takeTour: takeTour, onShown: onShown)
+        let placement = DispatchWorkItem { [weak self] in self?.placementRanOut() }
+        pointing = Pointing(follow: follow, placement: placement, takeTour: takeTour, onShown: onShown)
         moonMoved()
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.placementWait) { [weak self] in
-            self?.placementRanOut()
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.placementWait, execute: placement)
     }
 
     /// Hangs "Nightcap is up here" from the moon while it's in the menu bar, in place of the panel
@@ -262,6 +264,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private func stopPointing() {
         guard let pointing else { return }
         NotificationCenter.default.removeObserver(pointing.follow)
+        pointing.placement.cancel()
         pointing.pointer?.close()
         self.pointing = nil
     }

@@ -7,10 +7,10 @@ CoreBrightness reports Night Shift status through one callback, and that callbac
 The core is the only part that decides what Night Shift should be doing: the wanted state. The callbacks are told apart by the mark CoreBrightness keeps of writes, `BlueLightReductionAlgoOverride` and its time in the `CBBlueReductionStatus` dictionary. Every `setEnabled:`, Nightcap's or Control Center's, marks a new time, even one that changes nothing. macOS's schedule leaves the mark alone, and clears it as it next switches Night Shift against it (checked on macOS 27). The mark doesn't say which app wrote, but the shell made Nightcap's writes, so its Night Shift adapter says whose write each status report is the first to show:
 
 - no new write: macOS's schedule, never an outside change;
-- a new write saying what Nightcap last wrote, before any other new write: Nightcap's own, landing, which needs nothing whatever the core wants by then;
+- a new write saying what Nightcap wrote within the last 30 seconds, before any other new write: Nightcap's own, landing, which needs nothing whatever the core wants by then;
 - any other new write: an outside change, adopted where it differs from the wanted state.
 
-The adapter writes only what the core asks for, once while the same write is on its way: the core asks again with each input until the status shows the write.
+The adapter writes only what the core asks for, once while the same write is on its way: the core asks again with each input until the status shows the write. No report may ever show it, when CoreBrightness loses the write, as its daemon restarts, or the schedule clears its mark before the status is read. So a write holds back the same one for five seconds, then the adapter reads the status again and reports it, an input of its own: it shows a write that landed, and otherwise has the core ask again if it still wants the write. The five seconds only limit how often that happens. A report shows a write within some 20 ms, and writing the same thing twice changes nothing but its mark; five seconds also outlast the two-second fade, which another write would start again. A write that lands late is still Nightcap's for the 30 seconds, and so is each one made again meanwhile.
 
 A schedule transition is macOS's to perform. macOS fades its own over the half hour after sunset and before sunrise, or the two minutes after custom hours start and before they end (ADR-0021), and a write in two seconds, as it does Control Center's. So where the schedule alone decides, the core leaves Night Shift to macOS: with no write standing, it's as the schedule left it, and a write from before the schedule's last transition is one macOS performs that transition over. The core writes there only where a write since that transition stands, its own from a rule that no longer decides. It never performs a transition itself, however late macOS performs it. Where a rule decides, the core writes at once, as for any other change.
 
@@ -22,6 +22,7 @@ The shell's Night Shift adapter looks up `CBBlueLightClient` and `BrightnessSyst
 
 - The mark of writes is one more private property each macOS version Nightcap claims needs checking for (ADR-0013); so far it's checked on macOS 27 only.
 - macOS performs a transition missed during sleep as the Mac fully wakes, with the fade where the clock puts it, but not in a dark wake, where Nightcap's own timers do fire (checked on macOS 27). Until then, Night Shift stays as it was where the schedule alone decides.
+- A switch the user makes within 30 seconds of a write CoreBrightness lost, the same way as that write, is taken for Nightcap's.
 
 ## Rejected alternatives
 

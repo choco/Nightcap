@@ -43,9 +43,12 @@ nonisolated final class BrowserWatcher: @unchecked Sendable {
     private static let readBudget: TimeInterval = 0.3
     private static let maxVisited = 200
     private static let maxDepth = 15
-    /// A browser that's still launching refuses observers until its Accessibility is up.
+    /// A browser that's still launching refuses observers until its Accessibility is up, so it's
+    /// asked often for its first ten seconds. One that hangs takes them only once it's back,
+    /// however long that is, so from then on it's asked now and then.
     private static let observeRetryInterval: TimeInterval = 0.25
     private static let observeRetries = 40
+    private static let hungRetryInterval: TimeInterval = 5
     /// A page can be missing from the tree for a moment, while Firefox builds its tree or a page
     /// loads, so a read that finds none is tried again, keeping the last host until the retries
     /// run out.
@@ -57,7 +60,9 @@ nonisolated final class BrowserWatcher: @unchecked Sendable {
     private var runLoop: CFRunLoop?
 
     private struct Watch {
-        let pid: pid_t
+        /// The browser's element, with the timeout on it: every call to the browser goes through
+        /// this one or sets its own, since a timeout holds for its element object alone.
+        let app: AXUIElement
         let generation: UInt64
         /// Observers deliver only while they're retained.
         let observer: AXObserver
@@ -65,6 +70,12 @@ nonisolated final class BrowserWatcher: @unchecked Sendable {
         /// What was last reported, so an unchanged host isn't sent again.
         var reported: String??
         var missingRetriesLeft = BrowserWatcher.missingRetries
+        /// Whether the browser has been asked for its notifications, which the first read comes
+        /// before.
+        var observing = false
+        /// The notifications the browser hasn't taken yet.
+        var unobserved = BrowserWatcher.notifications
+        var observeRetriesLeft = BrowserWatcher.observeRetries
     }
 
     /// What a read found: a page, with its host if it's a web page, or none.
@@ -93,7 +104,8 @@ nonisolated final class BrowserWatcher: @unchecked Sendable {
         started.wait()
     }
 
-    /// Replaces any earlier watch. The first read is always reported, unreadable as nil.
+    /// Replaces any earlier watch. The first read is always reported, unreadable as nil, and comes
+    /// before the browser is asked for its notifications: the core writes nothing until it has it.
     func watch(pid: pid_t, generation: UInt64) {
         perform { [self] in
             stopWatching()
@@ -108,35 +120,41 @@ nonisolated final class BrowserWatcher: @unchecked Sendable {
                 return
             }
             CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(observer), .defaultMode)
-            watch = Watch(pid: pid, generation: generation, observer: observer)
-            observe(Self.notifications, generation: generation, retriesLeft: Self.observeRetries)
+            watch = Watch(app: app, generation: generation, observer: observer)
             scheduleRead()
         }
     }
 
-    /// Adds `notifications` to the current watch. The ones a launching browser can't take yet
-    /// are retried, and once they're all in place the page is read again: until then, nothing
-    /// would announce it.
-    private func observe(_ notifications: [String], generation: UInt64, retriesLeft: Int) {
+    /// Asks the browser for the notifications it hasn't taken yet. The ones a launching or hung
+    /// browser can't take are retried, and once they're all in place the page is read again:
+    /// until then, nothing would announce a change. The first refusal ends a try, since each call
+    /// to a hung browser holds the thread for the whole timeout.
+    private func observe(_ generation: UInt64) {
         guard let current = watch, current.generation == generation else { return }
-        let app = AXUIElementCreateApplication(current.pid)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
-        var refused: [String] = []
-        for notification in notifications {
-            let error = AXObserverAddNotification(current.observer, app, notification as CFString, refcon)
-            if error == .cannotComplete, retriesLeft > 0 {
-                refused.append(notification)
-            } else if error != .success {
+        while let notification = watch?.unobserved.first {
+            let error = AXObserverAddNotification(current.observer, current.app, notification as CFString, refcon)
+            if error == .cannotComplete {
+                retryObserving(generation)
+                return
+            }
+            // A call that timed out can still have reached the browser.
+            if error != .success, error != .notificationAlreadyRegistered {
                 log.error("couldn't observe \(notification, privacy: .public): \(error.rawValue)")
             }
+            watch?.unobserved.removeFirst()
         }
-        guard !refused.isEmpty else {
-            if retriesLeft < Self.observeRetries { scheduleRead() }
-            return
-        }
-        let timer = Timer(timeInterval: Self.observeRetryInterval, repeats: false) { [self, refused] _ in
-            observe(refused, generation: generation, retriesLeft: retriesLeft - 1)
-        }
+        // Firefox builds its tree once asked, which it couldn't be while it took no calls.
+        _ = Self.attribute(current.app, kAXRoleAttribute)
+        watch?.missingRetriesLeft = Self.missingRetries
+        scheduleRead()
+    }
+
+    private func retryObserving(_ generation: UInt64) {
+        guard let retriesLeft = watch?.observeRetriesLeft else { return }
+        if retriesLeft > 0 { watch?.observeRetriesLeft -= 1 }
+        let interval = retriesLeft > 0 ? Self.observeRetryInterval : Self.hungRetryInterval
+        let timer = Timer(timeInterval: interval, repeats: false) { [self] _ in observe(generation) }
         RunLoop.current.add(timer, forMode: .default)
     }
 
@@ -167,7 +185,7 @@ nonisolated final class BrowserWatcher: @unchecked Sendable {
         let timer = Timer(timeInterval: Self.mergeDelay, repeats: false) { [self] _ in
             guard let current = watch, current.generation == generation else { return }
             watch?.readPending = false
-            switch Self.read(pid: current.pid) {
+            switch Self.read(current.app) {
             case .page(let host):
                 watch?.missingRetriesLeft = Self.missingRetries
                 report(generation, host, force: current.reported == nil)
@@ -176,6 +194,10 @@ nonisolated final class BrowserWatcher: @unchecked Sendable {
                     report(generation, nil, force: current.reported == nil)
                 }
                 retryMissing(generation)
+            }
+            if !current.observing {
+                watch?.observing = true
+                observe(generation)
             }
         }
         RunLoop.current.add(timer, forMode: .default)
@@ -198,10 +220,8 @@ nonisolated final class BrowserWatcher: @unchecked Sendable {
     }
 
     /// The focused window's page, searched breadth-first within the read budget.
-    private static func read(pid: pid_t) -> Read {
+    private static func read(_ app: AXUIElement) -> Read {
         let deadline = Date().addingTimeInterval(readBudget)
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, elementTimeout)
         guard let window = element(attribute(app, kAXFocusedWindowAttribute)) else { return .missing }
         var queue: [(element: AXUIElement, depth: Int)] = [(window, 0)]
         var visited = 0

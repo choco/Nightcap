@@ -86,6 +86,9 @@ final class NightShiftAdapter: NightShiftWriting {
     /// back.
     private var peekedFrom: (enabled: Bool, factor: Float)?
     private var writes = NightShiftWrites()
+    private let onChange: @MainActor () -> Void
+    /// Reads the status again when no report has shown the last write in time.
+    private var reread: DispatchSourceTimer?
     /// The curve Nightcap's last write moves the tint along, until the report that first shows a
     /// new write: Nightcap's own starts it playing, and another's drops it.
     private var waiting: TintCurve?
@@ -114,6 +117,7 @@ final class NightShiftAdapter: NightShiftWriting {
             guard Self.matches(methods, of: className, found, log: log) else { return nil }
             classes[className] = found
         }
+        self.onChange = onChange
         client = classes["CBBlueLightClient"]!.init()
         systemClient = classes["BrightnessSystemClient"]!.init()
         getStatus = unsafeBitCast(client.method(for: NSSelectorFromString("getBlueLightStatus:")), to: GetStatus.self)
@@ -189,7 +193,8 @@ final class NightShiftAdapter: NightShiftWriting {
     /// write is told once.
     func report() -> (status: Status, switchedBy: SwitchedBy)? {
         guard let status else { return nil }
-        let switchedBy = writes.report(enabled: status.enabled, writtenAt: status.writtenAt)
+        let switchedBy = writes.report(
+            enabled: status.enabled, writtenAt: status.writtenAt, now: SuspendingClock().now)
         switch switchedBy {
         case .nightcap:
             // Started here, no step reaches CoreBrightness ahead of the write, over the other
@@ -392,19 +397,44 @@ final class NightShiftAdapter: NightShiftWriting {
 
     /// Ends any peek: switching Night Shift on puts the tint back by itself, and switching it off
     /// needs the factor left at 0. Writes nothing while Night Shift is already so, or the same
-    /// write is on its way: the core asks again with each input until a report shows it. Where
-    /// `tint` has points, the tint moves along them from the report that shows the write; without,
-    /// macOS fades the write as a switch (ADR-0021).
+    /// write is on its way: the core asks again with each input until a report shows it, and
+    /// `rereadStatus()` gives it one when none does in time. Where `tint` has points, the tint
+    /// moves along them from the report that shows the write; without, macOS fades the write as a
+    /// switch (ADR-0021).
     func setEnabled(_ enabled: Bool, tint: [TintPoint]?) {
-        guard writes.needs(enabled, current: status?.enabled) else { return }
+        guard writes.needs(enabled, current: status?.enabled, now: SuspendingClock().now) else { return }
         guard setEnabledImplementation(client, NSSelectorFromString("setEnabled:"), enabled) else {
             log.error("CoreBrightness refused setEnabled(\(enabled))")
             return
         }
-        writes.wrote(enabled)
+        writes.wrote(enabled, now: SuspendingClock().now)
+        scheduleReread()
         peekedFrom = nil
         stopPlaying()
         waiting = tint.flatMap(TintCurve.init)
+    }
+
+    private func scheduleReread() {
+        reread?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now() + .seconds(Int(NightShiftWrites.retryInterval.components.seconds)))
+        timer.setEventHandler { [weak self] in self?.rereadStatus() }
+        timer.resume()
+        reread = timer
+    }
+
+    /// Reports the status again while the last write goes unshown: a write that landed is then
+    /// shown, and one that didn't has the core ask for it again, if it still wants it (ADR-0004).
+    /// While CoreBrightness can't say, as during a restart of its daemon, it's asked again later.
+    private func rereadStatus() {
+        reread = nil
+        guard writes.overdue(now: SuspendingClock().now) else { return }
+        guard status != nil else {
+            scheduleReread()
+            return
+        }
+        log.notice("no report showed Nightcap's last write; reading the status again")
+        onChange()
     }
 
     /// Leaves the rest of the curve to macOS as Nightcap quits: one fade to its next point, which

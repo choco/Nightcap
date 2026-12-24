@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import Carbon.HIToolbox
 import KeyboardShortcuts
 import os
 
@@ -11,38 +12,88 @@ extension KeyboardShortcuts.Name {
 /// at once, a quick release is a tap, which turns Night Shift on or off, and a later one ends the
 /// peek (ADR-0015).
 final class Shortcut {
-    private static let tap: TimeInterval = 0.3
     private let log = Logger(subsystem: Bundle.main.bundleIdentifier!, category: "shortcut")
     private let onPress: () -> Void
     private let onTap: () -> Void
     private let onRelease: () -> Void
-    private var pressed: Date?
+    private var keyPress = ShortcutPress()
+    private let keys = HotKeyTimes()
 
     /// `press` runs as the key goes down, then either `tap` or `release` as it comes up.
     init(press: @escaping () -> Void, tap: @escaping () -> Void, release: @escaping () -> Void) {
         onPress = press
         onTap = tap
         onRelease = release
-        KeyboardShortcuts.onKeyDown(for: .nightShift) { [weak self] in self?.press() }
-        KeyboardShortcuts.onKeyUp(for: .nightShift) { [weak self] in self?.release() }
+        KeyboardShortcuts.onKeyDown(for: .nightShift) { [weak self] in
+            guard let self else { return }
+            self.press(at: keys.now)
+        }
+        KeyboardShortcuts.onKeyUp(for: .nightShift) { [weak self] in
+            guard let self else { return }
+            self.release(at: keys.now)
+        }
+        keys.listen()
     }
 
-    /// The key going down, on the keyboard or on the tour's keycaps.
-    func press() {
-        guard pressed == nil else { return }
-        pressed = Date()
+    /// The key going down, on the keyboard or on the tour's keycaps, at the event's own time.
+    func press(at time: TimeInterval) {
+        guard keyPress.press(at: time) else { return }
         onPress()
     }
 
-    func release() {
-        guard let pressed else { return }
-        self.pressed = nil
-        let held = Date().timeIntervalSince(pressed)
+    func release(at time: TimeInterval) {
+        guard let (end, held) = keyPress.release(at: time) else { return }
         log.info(
             """
-            shortcut \(held < Self.tap ? "tapped" : "held", privacy: .public) \
+            shortcut \(end == .tap ? "tapped" : "held", privacy: .public) \
             for \(held, format: .fixed(precision: 2), privacy: .public) s
             """)
-        if held < Self.tap { onTap() } else { onRelease() }
+        switch end {
+        case .tap: onTap()
+        case .hold: onRelease()
+        }
+    }
+}
+
+/// When the key event being handled happened, in seconds since startup, which KeyboardShortcuts
+/// doesn't pass its handlers.
+private final class HotKeyTimes {
+    /// The hotkey event's time, while its handlers run.
+    private var hotKey: TimeInterval?
+
+    /// A hotkey reaches KeyboardShortcuts as a Carbon event, which AppKit never makes its current
+    /// one. While a menu is open it's a key event KeyboardShortcuts takes from AppKit's queue,
+    /// which is then the current one. Without either, the time the handler runs at.
+    var now: TimeInterval {
+        if let hotKey { return hotKey }
+        if let event = NSApp.currentEvent, event.type == .keyDown || event.type == .keyUp { return event.timestamp }
+        return ProcessInfo.processInfo.systemUptime
+    }
+
+    /// Carbon calls the handler installed last first, so this comes after KeyboardShortcuts
+    /// installs its own, and hands each event on to it. KeyboardShortcuts installs its own only
+    /// once there's a shortcut: where the user cleared it, one recorded before Nightcap next
+    /// starts goes by the time its handler runs at.
+    func listen() {
+        let events = [kEventHotKeyPressed, kEventHotKeyReleased].map {
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0))
+        }
+        // Never removed, as the shortcut lasts as long as Nightcap.
+        InstallEventHandler(
+            GetEventDispatcherTarget(),
+            { next, event, times in
+                guard let event, let times else { return OSStatus(eventNotHandledErr) }
+                let time = GetEventTime(event)
+                let address = UInt(bitPattern: times)
+                let set = { (time: TimeInterval?) in
+                    MainActor.assumeIsolated {
+                        let times = UnsafeRawPointer(bitPattern: address)!
+                        Unmanaged<HotKeyTimes>.fromOpaque(times).takeUnretainedValue().hotKey = time
+                    }
+                }
+                set(time)
+                defer { set(nil) }
+                return CallNextEventHandler(next, event)
+            }, events.count, events, Unmanaged.passRetained(self).toOpaque(), nil)
     }
 }

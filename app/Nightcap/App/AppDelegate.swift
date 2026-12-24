@@ -49,8 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quitOnTerminationSignal()
         siteIcons.onArrival = { [weak self] site in
             self?.statusMenu?.iconArrived(site)
-            self?.settingsWindow?.iconArrived()
-            self?.onboarding?.iconArrived()
+            self?.settingsWindow?.iconArrived(site)
+            self?.onboarding?.iconArrived(site)
         }
         let inbox = Inbox()
         let core: Core
@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         log.info("Nightcap started")
+        siteIcons.deleteOld()
         let loginItem = LoginItemAdapter { [weak self] item in self?.reporter?.reportLoginItem(item) }
         let reporter = Reporter(core: core, nightShift: nightShift, accessibility: accessibility, loginItem: loginItem)
         let browserWatch = BrowserWatch(
@@ -173,8 +174,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let tour = Tour(
             shortcut: KeyboardShortcuts.getShortcut(for: .nightShift),
             browser: tourBrowser(snapshot),
-            press: { [weak self] in self?.shortcut?.press() },
-            release: { [weak self] in self?.shortcut?.release() },
+            press: { [weak self] time in self?.shortcut?.press(at: time) },
+            release: { [weak self] time in self?.shortcut?.release(at: time) },
             begin: { executor.send($0) },
             onEnd: { [weak self] begun in
                 guard let self else { return }

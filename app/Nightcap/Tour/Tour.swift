@@ -55,8 +55,8 @@ final class Tour {
     private weak var hint: NSTextField?
     /// Reopens the sample if the user quits it during the rule step.
     private var terminations: NSObjectProtocol?
-    private let press: () -> Void
-    private let release: () -> Void
+    private let press: (_ at: TimeInterval) -> Void
+    private let release: (_ at: TimeInterval) -> Void
     private let begin: (_ trial: AppCommand) -> Void
     private let onEnd: (_ begun: Bool) -> Void
 
@@ -67,8 +67,8 @@ final class Tour {
     init(
         shortcut: KeyboardShortcuts.Shortcut?,
         browser: String?,
-        press: @escaping () -> Void,
-        release: @escaping () -> Void,
+        press: @escaping (_ at: TimeInterval) -> Void,
+        release: @escaping (_ at: TimeInterval) -> Void,
         begin: @escaping (_ trial: AppCommand) -> Void,
         onEnd: @escaping (_ begun: Bool) -> Void
     ) {
@@ -398,13 +398,17 @@ private final class KeyCaps: NSView {
     private static let gap: CGFloat = 6
     private static let inset = NSSize(width: 12, height: 10)
     private let keys: [String]
-    private let press: () -> Void
-    private let release: () -> Void
+    private let press: (_ at: TimeInterval) -> Void
+    private let release: (_ at: TimeInterval) -> Void
     var down = false {
         didSet { needsDisplay = true }
     }
 
-    init(keys: [String], label: String, press: @escaping () -> Void, release: @escaping () -> Void) {
+    /// `press` and `release` get the click's own times, in seconds since startup.
+    init(
+        keys: [String], label: String, press: @escaping (_ at: TimeInterval) -> Void,
+        release: @escaping (_ at: TimeInterval) -> Void
+    ) {
         self.keys = keys
         self.press = press
         self.release = release
@@ -474,11 +478,11 @@ private final class KeyCaps: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
-        press()
+        press(event.timestamp)
     }
 
     override func mouseUp(with event: NSEvent) {
-        release()
+        release(event.timestamp)
     }
 }
 

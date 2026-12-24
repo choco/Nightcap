@@ -4,6 +4,7 @@ import os
 /// Sites' own icons, for the menu's site row, the Rules tab and onboarding's suggestions
 /// (ADR-0019). The menu and onboarding ask for them; each comes from its site and is kept on
 /// disk, so a site is asked again only once its icon is a month old, or a day after it had none.
+/// The files name the sites, so the ones over a month old go as Nightcap starts.
 final class SiteIcons {
     /// Called with each site whose icon has just arrived.
     var onArrival: ((String) -> Void)?
@@ -14,10 +15,13 @@ final class SiteIcons {
     private var asking: Set<String> = []
     private let log = Logger(subsystem: Bundle.main.bundleIdentifier!, category: "icons")
 
-    private static let kept: TimeInterval = 30 * 24 * 60 * 60
+    nonisolated private static let kept: TimeInterval = 30 * 24 * 60 * 60
     private static let missing: TimeInterval = 24 * 60 * 60
     /// The menu draws an icon at 16 points, so a declared icon of 32 pixels and up looks sharp.
     nonisolated private static let wanted = 32
+    /// The most read of a page, which declares its icons near its start, or of an icon: the
+    /// largest icon files run to some hundreds of kilobytes.
+    nonisolated private static let sizeLimit = 2 * 1024 * 1024
 
     init(
         directory: URL = URL.cachesDirectory.appending(path: Bundle.main.bundleIdentifier!).appending(
@@ -53,6 +57,31 @@ final class SiteIcons {
                 }
                 if png != nil { onArrival?(site) }
             }
+        }
+    }
+
+    /// Deletes the icons, and the markers of sites that had none, that are over a month old, off
+    /// the main thread.
+    func deleteOld() {
+        Task { [directory, log] in
+            do {
+                try await Self.deleteOld(in: directory, now: Date())
+            } catch {
+                // The error's own description can hold a file's path, which names its site.
+                let error = error as NSError
+                log.error("couldn't delete old icons: \(error.domain, privacy: .public) \(error.code)")
+            }
+        }
+    }
+
+    @concurrent nonisolated static func deleteOld(in directory: URL, now: Date) async throws {
+        // Made with the first icon kept.
+        guard FileManager.default.fileExists(atPath: directory.path) else { return }
+        let files = try FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.contentModificationDateKey])
+        for file in files {
+            let written = try file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            if let written, now.timeIntervalSince(written) >= kept { try FileManager.default.removeItem(at: file) }
         }
     }
 
@@ -120,15 +149,16 @@ final class SiteIcons {
     @concurrent nonisolated private static func fetch(_ site: String) async -> Data? {
         guard let home = URL(string: "https://\(site)/") else { return nil }
         var candidates: [URL] = []
-        // A home page that doesn't load or parse still leaves /favicon.ico to try.
-        if let (page, response) = try? await session.data(from: home), let url = response.url {
-            candidates = declaredIcons(in: page, at: url)
+        // A home page that doesn't load or parse still leaves /favicon.ico to try, and one cut
+        // short at the limit mostly has its icons in the part that was read.
+        if let page = try? await load(home, from: session, limit: sizeLimit), let url = page.response.url {
+            candidates = declaredIcons(in: page.data, at: url)
         }
         candidates.append(home.appending(path: "favicon.ico"))
         for url in candidates {
-            guard let (data, response) = try? await session.data(from: url),
-                (response as? HTTPURLResponse)?.statusCode == 200,
-                let image = NSImage(data: data), image.isValid,
+            guard let icon = try? await load(url, from: session, limit: sizeLimit), icon.whole,
+                (icon.response as? HTTPURLResponse)?.statusCode == 200,
+                let image = NSImage(data: icon.data), image.isValid,
                 let png = png(image)
             else { continue }
             return png
@@ -136,10 +166,60 @@ final class SiteIcons {
         return nil
     }
 
+    /// What `url` serves, up to `limit` bytes as decompressed, where the download stops, and
+    /// whether that's the whole of it.
+    nonisolated static func load(
+        _ url: URL, from session: URLSession, limit: Int
+    ) async throws -> (data: Data, whole: Bool, response: URLResponse) {
+        try await withCheckedThrowingContinuation { continuation in
+            let task = session.dataTask(with: url)
+            task.delegate = Download(limit: limit, continuation)
+            task.resume()
+        }
+    }
+
+    /// Takes one task's data as it comes, on the session's serial queue, and stops the task once
+    /// there's more than `limit`: the session's own `data(from:)` takes any amount.
+    nonisolated private final class Download: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        private let limit: Int
+        private let continuation: CheckedContinuation<(data: Data, whole: Bool, response: URLResponse), Error>
+        private var data = Data()
+        private var whole = true
+
+        init(
+            limit: Int, _ continuation: CheckedContinuation<(data: Data, whole: Bool, response: URLResponse), Error>
+        ) {
+            self.limit = limit
+            self.continuation = continuation
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive received: Data) {
+            let room = limit - data.count
+            data += received.prefix(room)
+            guard received.count > room else { return }
+            whole = false
+            dataTask.cancel()
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            // Stopping at the limit ends the task with an error of its own.
+            if let error, whole {
+                continuation.resume(throwing: error)
+            } else if let response = task.response {
+                continuation.resume(returning: (data, whole, response))
+            } else {
+                continuation.resume(throwing: URLError(.badServerResponse))
+            }
+        }
+    }
+
     /// The icons a page declares, best first: its own icons before the touch icon, and of each,
-    /// the nearest at or above 32 pixels, an SVG, one of no stated size, then smaller ones.
-    nonisolated private static func declaredIcons(in page: Data, at url: URL) -> [URL] {
-        guard let document = try? XMLDocument(data: page, options: [.documentTidyHTML]) else { return [] }
+    /// the nearest at or above 32 pixels, an SVG, one of no stated size, then smaller ones. By
+    /// default the parser reads the local files an XHTML page names as entities.
+    nonisolated static func declaredIcons(in page: Data, at url: URL) -> [URL] {
+        guard
+            let document = try? XMLDocument(data: page, options: [.documentTidyHTML, .nodeLoadExternalEntitiesNever])
+        else { return [] }
         let base =
             (try? document.nodes(forXPath: "//base/@href"))?.first?.stringValue
             .flatMap { URL(string: $0, relativeTo: url) } ?? url

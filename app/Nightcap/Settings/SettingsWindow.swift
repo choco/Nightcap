@@ -24,6 +24,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     private var window: NSWindow?
     private var tab = Tab.general
     private var shown: Settings?
+    /// The shown tab's site tiles, by domain, which take their icons as they arrive.
+    private var siteTiles: [String: Tile] = [:]
     /// Whether switching tabs animates the window to its new height.
     private var animates = true
     #if DEBUG
@@ -78,10 +80,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         draw(settings)
     }
 
-    /// Redraws the Rules tab, the only one with sites, with a site's icon that just arrived.
-    func iconArrived() {
-        guard window?.isVisible == true, tab == .rules, let shown else { return }
-        draw(shown)
+    /// Puts a site's icon that just arrived in its tile, if the tab shows one. The tab isn't
+    /// redrawn, so a click in progress isn't lost.
+    func iconArrived(_ site: String) {
+        guard let tile = siteTiles[site], let icon = icons.icon(for: site) else { return }
+        tile.show(icon)
     }
 
     func close() {
@@ -167,6 +170,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     private func draw(_ settings: Settings) {
         guard let window else { return }
         shown = settings
+        siteTiles = [:]
         let content = tab == .general ? generalPane(settings) : rulesPane(settings)
         let size = content.fittingSize
         // The title bar and toolbar, which `frameRect(forContentRect:)` leaves out.
@@ -364,7 +368,9 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
             }
             return (Apps.name(at: url), bundleId, NSImageView(icon: Apps.icon(at: url, side: 26), side: 26))
         case .domain(let domain):
-            return (domain, words.websiteWithSubdomains, Tile(site: icons.icon(for: domain)))
+            let tile = Tile(site: icons.icon(for: domain))
+            siteTiles[domain] = tile
+            return (domain, words.websiteWithSubdomains, tile)
         }
     }
 

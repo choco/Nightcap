@@ -4,20 +4,27 @@ import AppKit
 /// ticks it, unless its rule exists already, which the second line then says where it comes from.
 final class GridCell: NSView {
     private let checkbox: NSButton
+    /// A site's tile, which takes its icon if it arrives while the cell shows.
+    let siteTile: Tile?
 
     init(_ item: GridItem, ruled: String?, ticked: Bool, toggle: @escaping () -> Void) {
         checkbox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+        let icon: NSView
+        switch item.icon {
+        case .app(let image):
+            icon = NSImageView(icon: image, side: 24)
+            siteTile = nil
+        case .site(let image):
+            let tile = Tile(site: image)
+            icon = tile
+            siteTile = tile
+        }
         super.init(frame: .zero)
         checkbox.state = ticked ? .on : .off
         checkbox.isEnabled = ruled == nil
         checkbox.setAccessibilityLabel(item.name)
         checkbox.onAction(toggle)
         self.toggle = ruled == nil ? toggle : nil
-        let icon: NSView =
-            switch item.icon {
-            case .app(let image): NSImageView(icon: image, side: 24)
-            case .site(let image): Tile(site: image)
-            }
         let name = NSTextField(labelWithString: item.name)
         name.font = .systemFont(ofSize: 13)
         name.lineBreakMode = .byTruncatingTail
