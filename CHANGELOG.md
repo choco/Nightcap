@@ -2,6 +2,15 @@
 
 What changed in each version of Nightcap.
 
+## 1.3.1 · 25 December 2026
+
+Allowing your browsers on macOS 27.3 no longer sets off a macOS warning about modifying apps.
+
+### Fixed
+
+- Dragging a browser from Nightcap’s guide into System Settings no longer makes macOS say that Nightcap “was prevented from modifying apps on your Mac”. Nightcap never changed your browsers.
+- The browsers listed in Settings line up with the rest of the window.
+
 ## 1.3.0 · 24 December 2026
 
 On macOS 27.3, Nightcap asks for access only to the browsers you choose, instead of your whole Mac. Your rules and your own changes also hold up better after login, across time zones and when macOS or a browser is slow to answer.
