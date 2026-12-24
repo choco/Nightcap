@@ -50,7 +50,7 @@ extension Wording {
         case (.available, .sunsetToSunrise?): text("Available, following its schedule: sunset to sunrise.")
         case (.available, .custom(let from, let to)?):
             text("Available, following its schedule: \(time(from)) to \(time(to)).")
-        case (.unavailable, _): text("Night Shift isn’t available on this Mac.")
+        case (.unavailable, _): text("Night Shift isn’t available.")
         case (.setAside, _):
             text("Sunset to sunrise needs Location Services, so macOS turned the schedule off until it’s back on.")
         case (.noSunTimes, _):

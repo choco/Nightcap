@@ -18,11 +18,12 @@ struct Notice: Equatable {
 
     /// The notice for an outside change taken as the user's, in `words`, or nil where it snoozed
     /// no rule.
-    init?(adoptedSnoozing snoozed: RuleIdentity?, state: OnOff, until: Date?, frontApp: FrontApp?, words: Wording) {
+    init?(adoptedSnoozing snoozed: RuleIdentity?, state: OnOff, until end: RuleEnd, frontApp: FrontApp?, words: Wording)
+    {
         guard let snoozed else { return nil }
         self.init(
             title: words.turnedOutsideNightcap(state),
-            body: words.snoozed(Self.name(of: snoozed, frontApp: frontApp), state, until: until))
+            body: words.snoozed(Self.name(of: snoozed, frontApp: frontApp), state, until: end))
     }
 
     /// The notice for a command of the app's the core refused, in `words`, or nil for a reload,

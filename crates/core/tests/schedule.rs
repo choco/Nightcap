@@ -6,6 +6,7 @@ mod common;
 
 use std::time::Duration;
 
+use jiff::Timestamp;
 use nightcap_core::{Effect, Fact, Scenario, Staged, TintPoint};
 use nightcap_protocol::{Lasting, NightShift, OnOff, Place, Schedule, TimeOfDay};
 
@@ -359,6 +360,29 @@ fn until_corebrightness_has_the_sun_times_the_shell_reads_them_again_each_minute
         staged.core().snapshot().night_shift().scheduled,
         Some(OnOff::On)
     );
+}
+
+#[test]
+fn a_mac_that_never_has_the_sun_times_is_woken_for_them_each_quarter_of_an_hour() {
+    let staged = Scenario::at(at("2026-10-16T01:40:00+02:00"))
+        .stage()
+        .unwrap();
+    staged.report(reported(true, Schedule::SunsetToSunrise));
+    let mut wakeups = 0;
+    let mut next = at("2026-10-16T01:41:00+02:00");
+
+    while next < at("2026-10-17T01:40:00+02:00") {
+        staged.set_now(next);
+        wakeups += 1;
+        let effects = staged.report(Fact::TimerFired).effects;
+        let [Effect::ScheduleWakeup { at }] = effects.as_slice() else {
+            panic!("expected the next wakeup, got {effects:?}");
+        };
+        next = Timestamp::try_from(*at).unwrap();
+    }
+
+    // Ten by the minute, until 01:50, then 02:00 and each quarter of an hour until 01:30.
+    assert_eq!(wakeups, 10 + 95);
 }
 
 #[test]

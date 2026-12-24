@@ -139,6 +139,7 @@ impl Inner {
                     .into_iter()
                     .collect();
             }
+            Fact::StatusUnavailable => self.status_unavailable(now),
             Fact::StrengthChanged { value } => self.strength_reported(value),
             // The shell's timer is spent, whether or not what it waited for came due.
             Fact::TimerFired => self.wakeup = None,

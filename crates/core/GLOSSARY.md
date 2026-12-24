@@ -51,7 +51,7 @@ A place that applies now: the site in front, the front app and everywhere, most 
 The most specific place in front that says something: the site, then the app, then everywhere, which always does once the schedule is known. What it says is what Night Shift does.
 
 **Length**:
-How long a rule lasts: indefinitely, until the schedule next turns it back, or until a time, picked or a length from now. The schedule's turn is the first since the rule was set, wherever the schedule has it now, so it moves with the time zone and the sun times.
+How long a rule lasts: indefinitely, until the schedule next turns it back, or until a time, picked or a length from now. The schedule's turn is the first since the rule was set, wherever the schedule has it now, so it moves with the time zone and the sun times. Its time isn't known until macOS has the sun times, and with no schedule there is none.
 _Avoid_: duration
 
 **Temporary rule**:

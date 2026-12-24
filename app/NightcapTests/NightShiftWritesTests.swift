@@ -98,6 +98,17 @@ struct NightShiftWritesTests {
         #expect(writes.report(enabled: false, writtenAt: mark(2), now: after(2)) == .outside)
     }
 
+    @Test func anUnshownWriteIsClaimedUntilAReportShowsItOrItsTimeIsUp() {
+        var writes = NightShiftWrites()
+        #expect(!writes.claimed(now: after(0)))
+        writes.wrote(false, now: after(0))
+
+        #expect(writes.claimed(now: after(29)))
+        #expect(!writes.claimed(now: after(30)))
+        #expect(writes.report(enabled: false, writtenAt: mark(1), now: after(1)) == .nightcap)
+        #expect(!writes.claimed(now: after(1)))
+    }
+
     @Test func aWriteLongUnshownDoesNotClaimTheUsersOwnSwitch() {
         var writes = NightShiftWrites()
         writes.wrote(false, now: after(0))

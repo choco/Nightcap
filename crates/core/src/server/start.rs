@@ -60,7 +60,8 @@ impl Inner {
                 night_shift: NightShift::Unavailable,
                 written_at: None,
                 on_its_way: None,
-                left_by_last_run: persisted.night_shift,
+                left: persisted.left(),
+                unread_since: None,
                 session: Session::Active,
                 timeline: Timeline {
                     schedule: None,

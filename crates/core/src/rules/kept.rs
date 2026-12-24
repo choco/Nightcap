@@ -2,7 +2,7 @@
 //! schedule to turn (ADR-0018).
 
 use jiff::Timestamp;
-use nightcap_protocol::{Length, Rule};
+use nightcap_protocol::{Length, Rule, RuleEnd};
 use serde::{Deserialize, Serialize};
 
 use super::is_turn;
@@ -38,20 +38,30 @@ impl KeptRule {
         Self::new(self.rule, since)
     }
 
-    /// Places the end of a rule until the schedule turns where `timeline` has it now.
+    /// Places the end of a rule until the schedule turns where `timeline` has it now. While the
+    /// schedule isn't known, or is off, the end stays as it was, for `ended` to tell a rule that
+    /// waited for a turn from one set with no schedule.
     pub(super) fn follow(&mut self, timeline: &Timeline) {
-        if let (Length::UntilScheduleTurns { until }, Some(since)) =
+        if timeline.schedule.is_none() {
+            return;
+        }
+        if let (Length::UntilScheduleTurns { end }, Some(since)) =
             (&mut self.rule.length, self.since)
         {
-            *until = timeline.next_turn(since, self.rule.says).or(*until);
+            match (timeline.turn(since, self.rule.says), *end) {
+                (RuleEnd::Never, _) | (RuleEnd::NextTurn, RuleEnd::At(_)) => {}
+                (placed, _) => *end = placed,
+            }
         }
     }
 
     /// Whether the rule ended by `at`, or waits for a turn of a schedule that's now off. One set
     /// with no schedule has no end and stays.
     pub(super) fn ended(&self, timeline: &Timeline, at: Timestamp) -> bool {
-        self.rule.length.end().is_some_and(|end| {
-            end <= at || (is_turn(&self.rule) && timeline.schedule == Some(CheckedSchedule::Off))
-        })
+        let end = self.rule.length.end();
+        end.at().is_some_and(|end| end <= at)
+            || (is_turn(&self.rule)
+                && end != RuleEnd::Never
+                && timeline.schedule == Some(CheckedSchedule::Off))
     }
 }

@@ -8,8 +8,8 @@ private let morning = at("2026-10-17T07:00:00+02:00")
 
 /// The notice for `adopted`, an outside change as the core tells it.
 private func notice(_ adopted: Effect, frontApp: Notice.FrontApp?, words: Wording) -> Notice? {
-    guard case .adopted(_, let snoozed, let state, let until) = adopted else { return nil }
-    return Notice(adoptedSnoozing: snoozed, state: state, until: until, frontApp: frontApp, words: words)
+    guard case .adopted(_, let snoozed, let state, let end) = adopted else { return nil }
+    return Notice(adoptedSnoozing: snoozed, state: state, until: end, frontApp: frontApp, words: words)
 }
 
 /// The notice for a check that became a problem.
@@ -21,7 +21,7 @@ private func problem(_ detail: CheckDetail) -> Notice? {
 struct NoticeTests {
     @Test func anOutsideChangeNamesTheSnoozedRuleByItsAppInFrontAndItsEnd() {
         let adopted = Effect.adopted(
-            place: .app("com.figma.Desktop"), snoozed: .app("com.figma.Desktop"), state: .on, until: morning)
+            place: .app("com.figma.Desktop"), snoozed: .app("com.figma.Desktop"), state: .on, end: .at(morning))
 
         let notice = notice(adopted, frontApp: figma, words: .staged)
 
@@ -31,9 +31,9 @@ struct NoticeTests {
 
     @Test func aRuleWhoseAppIsntInFrontGoesByItsBundleIdAndADomainRuleByItsDomain() {
         let app = Effect.adopted(
-            place: .app("com.apple.mail"), snoozed: .app("com.apple.mail"), state: .off, until: nil)
+            place: .app("com.apple.mail"), snoozed: .app("com.apple.mail"), state: .off, end: .never)
         let site = Effect.adopted(
-            place: .domain("figma.com"), snoozed: .domain("figma.com"), state: .on, until: morning)
+            place: .domain("figma.com"), snoozed: .domain("figma.com"), state: .on, end: .at(morning))
 
         #expect(
             notice(app, frontApp: figma, words: .staged)?.body
@@ -43,11 +43,25 @@ struct NoticeTests {
 
     @Test func anOutsideChangeWithNoEndLastsUntilYouTurnItBack() {
         let on = Effect.adopted(
-            place: .app("com.figma.Desktop"), snoozed: .app("com.figma.Desktop"), state: .on, until: nil)
-        let off = Effect.adopted(place: .domain("figma.com"), snoozed: .domain("figma.com"), state: .off, until: nil)
+            place: .app("com.figma.Desktop"), snoozed: .app("com.figma.Desktop"), state: .on, end: .never)
+        let off = Effect.adopted(place: .domain("figma.com"), snoozed: .domain("figma.com"), state: .off, end: .never)
 
         #expect(notice(on, frontApp: figma, words: .staged)?.body == "Snoozed the Figma rule until you turn it off.")
         #expect(notice(off, frontApp: figma, words: .staged)?.title == "Night Shift turned off outside Nightcap")
+    }
+
+    @Test func anOutsideChangeWhoseTurnIsntKnownYetLastsUntilTheScheduleTurnsItBack() {
+        let on = Effect.adopted(
+            place: .app("com.figma.Desktop"), snoozed: .app("com.figma.Desktop"), state: .on, end: .nextTurn)
+        let off = Effect.adopted(
+            place: .domain("figma.com"), snoozed: .domain("figma.com"), state: .off, end: .nextTurn)
+
+        #expect(
+            notice(on, frontApp: figma, words: .staged)?.body
+                == "Snoozed the Figma rule until the schedule turns it off.")
+        #expect(
+            notice(off, frontApp: figma, words: .staged)?.body
+                == "Snoozed the figma.com rule until the schedule turns it on.")
     }
 
     @Test func everyTimeReadsWithTwoDigitHoursOnA24HourClockAndAmOrPmOnA12HourOne() {
@@ -55,7 +69,7 @@ struct NoticeTests {
         let swiss = Wording(locale: Locale(identifier: "en_CH"), timeZone: zurich)
         let american = Wording(locale: Locale(identifier: "en_US"), timeZone: zurich)
         let adopted = Effect.adopted(
-            place: .app("com.figma.Desktop"), snoozed: .app("com.figma.Desktop"), state: .on, until: morning)
+            place: .app("com.figma.Desktop"), snoozed: .app("com.figma.Desktop"), state: .on, end: .at(morning))
 
         #expect(notice(adopted, frontApp: figma, words: swiss)?.body == "Snoozed the Figma rule until 07:00.")
         #expect(
@@ -69,7 +83,7 @@ struct NoticeTests {
     }
 
     @Test func anOutsideChangeThatSnoozedNoRuleTellsNothing() {
-        let adopted = Effect.adopted(place: .everywhere, snoozed: nil, state: .on, until: morning)
+        let adopted = Effect.adopted(place: .everywhere, snoozed: nil, state: .on, end: .at(morning))
 
         #expect(notice(adopted, frontApp: figma, words: .staged) == nil)
     }
@@ -174,7 +188,7 @@ struct NoticeTests {
         let notice = Notice(refused: .on, why: .nightShiftUnavailable, frontApp: nil, words: .staged)
 
         #expect(notice?.title == "Nightcap couldn’t make that change")
-        #expect(notice?.body == "Night Shift isn’t available on this Mac.")
+        #expect(notice?.body == "Night Shift isn’t available.")
     }
 
     @Test func aRefusalNamesTheRuleItsAboutAsTheOtherNoticesDo() {

@@ -10,8 +10,8 @@ use clap::Parser;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, Zoned};
 use nightcap_protocol::{
-    self as protocol, Answer, Decision, Hello, Instance, Lasting, OnOff, Payload, Place, Query,
-    Refusal, Request,
+    self as protocol, Answer, Decision, Done, Hello, Instance, Lasting, OnOff, Payload, Place,
+    Query, Refusal, Request,
 };
 
 use args::{Change, Cli, Command, Format, RulesAction, Switch};
@@ -137,7 +137,7 @@ fn run(instance: Instance, command: Command) -> Result<(), Failure> {
         }
         Command::Reload { wait } => {
             let reload = Request::Command(protocol::Command::Reload);
-            let Payload::Rules(rules) = request(instance, &reload, wait)? else {
+            let Payload::Done(Done::Rules(rules)) = request(instance, &reload, wait)? else {
                 return Err(unexpected_reply());
             };
             println!("{}", wording::reloaded(&rules, &TimeZone::system()));
@@ -199,7 +199,7 @@ fn run(instance: Instance, command: Command) -> Result<(), Failure> {
         }
         Command::Strength { value: Some(value) } => {
             let command = protocol::Command::Strength(value);
-            let Payload::Decision(_) = send(&Request::Command(command))? else {
+            let Payload::Done(Done::Decision(_)) = send(&Request::Command(command))? else {
                 return Err(unexpected_reply());
             };
             println!("{}", wording::strength_set(value));
@@ -207,7 +207,7 @@ fn run(instance: Instance, command: Command) -> Result<(), Failure> {
         }
         Command::Update => {
             let check = Request::Command(protocol::Command::CheckForUpdates);
-            let Payload::UpdateCheckStarted = send(&check)? else {
+            let Payload::Done(Done::UpdateCheckStarted) = send(&check)? else {
                 return Err(unexpected_reply());
             };
             println!("{}", wording::checking_for_updates());
@@ -227,7 +227,7 @@ fn run(instance: Instance, command: Command) -> Result<(), Failure> {
                 Switch::Off => OnOff::Off,
             };
             let command = protocol::Command::Websites(state);
-            let Payload::Decision(_) = send(&Request::Command(command))? else {
+            let Payload::Done(Done::Decision(_)) = send(&Request::Command(command))? else {
                 return Err(unexpected_reply());
             };
             println!("{}", wording::website_checking_set(state));
@@ -254,16 +254,17 @@ fn commanded(
     zone: &TimeZone,
 ) -> Result<Vec<String>, Failure> {
     let (done, decision) = match (command, send(&Request::Command(command.clone()))?) {
-        (protocol::Command::AddRule { identity, says }, Payload::RuleAdded { rule, decision }) => {
-            (Some(wording::rule_added(identity, *says, rule)), decision)
-        }
-        (protocol::Command::RemoveRule(identity), Payload::Decision(decision)) => {
+        (
+            protocol::Command::AddRule { identity, says },
+            Payload::Done(Done::RuleAdded { rule, decision }),
+        ) => (Some(wording::rule_added(identity, *says, rule)), decision),
+        (protocol::Command::RemoveRule(identity), Payload::Done(Done::Decision(decision))) => {
             (Some(wording::rule_removed(identity)), decision)
         }
         (protocol::Command::AddRule { .. } | protocol::Command::RemoveRule(_), _) => {
             return Err(unexpected_reply());
         }
-        (_, Payload::Decision(decision)) => (None, decision),
+        (_, Payload::Done(Done::Decision(decision))) => (None, decision),
         _ => return Err(unexpected_reply()),
     };
     let (rules, trial) = client::rules_and_trial(send)?;

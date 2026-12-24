@@ -243,7 +243,7 @@ private struct Rows {
             title: words.turn(state, at: named),
             site: site,
             subtitle: words.placeSays(
-                at.temporary.map { Wording.TemporaryRule(state: $0.says, until: $0.length.end()) },
+                at.temporary.map { Wording.TemporaryRule(state: $0.says, end: $0.length.end()) },
                 then: rule.map { (says: $0.says, setBy: $0.setBy) }),
             items: items)
     }

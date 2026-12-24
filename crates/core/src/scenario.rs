@@ -20,7 +20,7 @@ use crate::server::snapshot::{Published, Snapshot};
 use crate::server::start::{Setup, install_of, instance_of, zone_of};
 use crate::server::state::Inner;
 use crate::storage::file::{File, Memory, Paths};
-use crate::{AppCommand, Core, Fact, Outcome, Replied, Reply, Runs};
+use crate::{AppCommand, Cause, Core, Fact, Outcome, Replied, Reply, Runs};
 
 /// Where a staged core starts: the time and the time zone, the app it runs as, its files in
 /// their own formats, then what happens, in order.
@@ -209,6 +209,16 @@ pub struct Staged {
     zone: TimeZone,
     /// The ticket the next command `send` sends goes under.
     tickets: AtomicU64,
+    line: Mutex<Line>,
+}
+
+/// How facts reach a staged core: at once, unless a test loses or holds them.
+#[derive(Debug, Default)]
+struct Line {
+    /// How many of the next facts never arrive.
+    dropping: u32,
+    /// The facts held for `deliver_held`, in order, while they're held.
+    held: Option<Vec<Fact>>,
 }
 
 /// What a staged core decides on, and the snapshot its reads answer from.
@@ -262,6 +272,7 @@ impl Staged {
             install,
             zone,
             tickets: AtomicU64::new(0),
+            line: Mutex::default(),
         }
     }
 
@@ -270,8 +281,40 @@ impl Staged {
         &self.core
     }
 
-    /// Reports a fact as the shell does, and returns its outcome.
+    /// Reports a fact as the shell does, and returns its outcome: one with no effects for a fact
+    /// that's dropped or held.
     pub fn report(&self, fact: Fact) -> Outcome {
+        let mut line = lock(&self.line);
+        if line.dropping > 0 {
+            line.dropping -= 1;
+            return Outcome::new(Cause::Fact);
+        }
+        if let Some(held) = &mut line.held {
+            held.push(fact);
+            return Outcome::new(Cause::Fact);
+        }
+        drop(line);
+        self.deliver(fact)
+    }
+
+    /// Has the next `count` facts never reach the core, as a callback macOS doesn't make.
+    pub fn drop_next(&self, count: u32) {
+        lock(&self.line).dropping = count;
+    }
+
+    /// Holds the facts reported from now on, as the shell's do while its main thread is busy.
+    pub fn hold(&self) {
+        lock(&self.line).held.get_or_insert_default();
+    }
+
+    /// Has the held facts reach the core, in the order they were reported, at the time its clock
+    /// reads now, and holds no more. Returns their outcomes.
+    pub fn deliver_held(&self) -> Vec<Outcome> {
+        let held = lock(&self.line).held.take().unwrap_or_default();
+        held.into_iter().map(|fact| self.deliver(fact)).collect()
+    }
+
+    fn deliver(&self, fact: Fact) -> Outcome {
         self.inline
             .decide(|inner, now| react(inner, Input::Fact(fact), now).0)
     }

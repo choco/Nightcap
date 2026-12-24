@@ -45,9 +45,13 @@ pub(crate) struct Facts {
     pub(crate) written_at: Option<Timestamp>,
     /// What Nightcap last asked the shell to write, until a status report.
     pub(crate) on_its_way: Option<OnOff>,
-    /// Where the last run left Night Shift, which the first status report shows: not an outside
-    /// change (ADR-0008).
-    pub(crate) left_by_last_run: Option<OnOff>,
+    /// Where Night Shift was left as it went unread, by the last run (ADR-0008) or as
+    /// CoreBrightness stopped answering (ADR-0004), which the next status report shows: not an
+    /// outside change.
+    pub(crate) left: Option<Left>,
+    /// Since when CoreBrightness can't say how Night Shift stands; None while it can, and until
+    /// the shell first reports.
+    pub(crate) unread_since: Option<Timestamp>,
     pub(crate) session: Session,
     pub(crate) timeline: Timeline,
     /// Since when sunset to sunrise has had no transition ahead, for want of sun times.
@@ -58,6 +62,21 @@ pub(crate) struct Facts {
     /// Website checking as the user chose it; `websites` in the config wins (ADR-0012).
     pub(crate) websites: bool,
     pub(crate) config_websites: Option<bool>,
+}
+
+/// Where Night Shift was left while nothing reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Left {
+    pub(crate) state: OnOff,
+    /// The schedule transition that ends it, if one was coming, which macOS performs.
+    pub(crate) until: Option<Timestamp>,
+}
+
+impl Left {
+    /// Whether finding Night Shift `observed` at `now` is only finding it where it was left.
+    pub(crate) fn shows(self, observed: OnOff, now: Timestamp) -> bool {
+        self.state == observed && self.until.is_none_or(|until| until > now)
+    }
 }
 
 /// Whether Night Shift is this user's to change: with fast user switching, another user's
@@ -104,33 +123,33 @@ impl Inner {
     /// that: as last asked of the shell, since the state is saved before the shell writes, else
     /// as last reported. What's wanted but not written is no part of it, or the next run would
     /// take Nightcap's own force for an outside change (ADR-0008). It stands as saved while
-    /// nothing is reported or written: before the first status report, and until the first one
-    /// after another user was in front.
-    fn left(&self) -> (Option<OnOff>, Option<Timestamp>) {
+    /// nothing is reported or written: before the first status report, while CoreBrightness can't
+    /// say, and until the first report after another user was in front.
+    pub(crate) fn left(&self) -> Option<Left> {
         let facts = &self.facts;
         if facts.night_shift == NightShift::Unavailable || facts.session != Session::Active {
-            return (self.saved.night_shift, self.saved.until);
+            return self.saved.left();
         }
         let observed = OnOff::from(facts.night_shift == NightShift::On);
-        (
-            Some(facts.on_its_way.unwrap_or(observed)),
-            facts.timeline.next_transition(facts.applied_until),
-        )
+        Some(Left {
+            state: facts.on_its_way.unwrap_or(observed),
+            until: facts.timeline.next_transition(facts.applied_until),
+        })
     }
 
     /// Mid-trial, the state the trial's end would leave, with Night Shift as the trial holds it:
     /// a run after a crash finds it there, as the last run left it, and puts it back (ADR-0016).
     fn persisted(&self) -> Persisted {
         let (rules, linked) = self.rules.kept();
-        let (night_shift, until) = self.left();
+        let left = self.left();
         Persisted {
             rules,
             linked,
             websites: self.facts.websites,
             notifications_wanted: self.setup.notifications_wanted,
             open_at_login: self.setup.open_at_login,
-            night_shift,
-            until,
+            night_shift: left.map(|left| left.state),
+            until: left.and_then(|left| left.until),
             applied_from_config: self.loaded.applied_from_config,
             schedule_off_accepted: self.setup.schedule_off_accepted,
         }

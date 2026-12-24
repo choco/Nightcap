@@ -10,12 +10,12 @@
 mod common;
 
 use nightcap_core::{Cause, Effect, Fact, Outcome, Scenario, Staged};
-use nightcap_protocol::{Command, Lasting, Length, OnOff, Place, Schedule, TimeOfDay};
+use nightcap_protocol::{Command, Lasting, Length, OnOff, Place, RuleEnd, Schedule, TimeOfDay};
 
 use common::{
     FIGMA_OFF, activate, adopted, at, custom_hours, echo, echo_on, figma, figma_app, forced, late,
     minutes, noon, off_by_the_schedule, on_by_the_schedule, report, report_zurich_sun, reported,
-    resettable, send, set, switched, until, until_turn, written, yours, zurich_sun,
+    resettable, send, set, switched, turns_at, until, until_turn, written, yours, zurich_sun,
 };
 
 #[test]
@@ -32,7 +32,7 @@ fn an_outside_change_sets_everywhere_until_the_schedule_turns_it_back() {
             place: Place::Everywhere,
             snoozed: None,
             state: OnOff::On,
-            until: Some(at("2026-10-17T07:00:00+02:00")),
+            end: turns_at("2026-10-17T07:00:00+02:00"),
         }]
     );
     assert_eq!(
@@ -40,7 +40,7 @@ fn an_outside_change_sets_everywhere_until_the_schedule_turns_it_back() {
         vec![adopted(
             Place::Everywhere,
             OnOff::On,
-            Some("2026-10-17T07:00:00+02:00")
+            turns_at("2026-10-17T07:00:00+02:00")
         )]
     );
 }
@@ -139,7 +139,7 @@ fn a_write_just_before_a_schedule_transition_is_an_outside_change() {
         vec![adopted(
             Place::Everywhere,
             OnOff::On,
-            Some("2026-10-17T07:00:00+02:00")
+            turns_at("2026-10-17T07:00:00+02:00")
         )]
     );
 }
@@ -212,7 +212,7 @@ fn an_external_on_in_front_of_a_rule_snoozes_it_until_the_schedule_turns_and_say
                 place: figma_app(),
                 snoozed: Some(figma()),
                 state: OnOff::On,
-                until: Some(at("2026-10-17T07:00:00+02:00")),
+                end: turns_at("2026-10-17T07:00:00+02:00"),
             }],
             reply: None,
         }
@@ -222,7 +222,7 @@ fn an_external_on_in_front_of_a_rule_snoozes_it_until_the_schedule_turns_and_say
         vec![adopted(
             figma_app(),
             OnOff::On,
-            Some("2026-10-17T07:00:00+02:00")
+            turns_at("2026-10-17T07:00:00+02:00")
         )]
     );
 }
@@ -236,7 +236,7 @@ fn with_no_schedule_an_outside_change_lasts_until_turned_back() {
 
     assert_eq!(
         resettable(&staged),
-        vec![adopted(Place::Everywhere, OnOff::On, None)]
+        vec![adopted(Place::Everywhere, OnOff::On, RuleEnd::Never)]
     );
 }
 
@@ -276,14 +276,14 @@ fn a_snooze_adopted_before_the_sun_times_are_known_ends_at_the_turn_they_bring()
     assert_eq!(
         resettable(&staged),
         vec![
-            adopted(figma_app(), OnOff::On, None),
-            adopted(Place::Everywhere, OnOff::On, None),
+            adopted(figma_app(), OnOff::On, RuleEnd::NextTurn),
+            adopted(Place::Everywhere, OnOff::On, RuleEnd::NextTurn),
         ]
     );
 
     report_zurich_sun(&staged);
 
-    let sunrise = Some("2026-10-17T05:52:14Z");
+    let sunrise = turns_at("2026-10-17T05:52:14Z");
     assert_eq!(
         resettable(&staged),
         vec![
@@ -319,7 +319,7 @@ fn a_change_made_before_the_sun_times_are_known_stays_as_they_arrive() {
             place: Place::Everywhere,
             snoozed: None,
             state: OnOff::Off,
-            until: None,
+            end: RuleEnd::NextTurn,
         }]
     );
     assert_eq!(
@@ -331,7 +331,7 @@ fn a_change_made_before_the_sun_times_are_known_stays_as_they_arrive() {
     let until_sunset = vec![adopted(
         Place::Everywhere,
         OnOff::Off,
-        Some("2026-10-17T16:29:41Z"),
+        turns_at("2026-10-17T16:29:41Z"),
     )];
     assert_eq!(resettable(&staged), until_sunset);
     assert_eq!(resettable(&staged.restart()), until_sunset);
@@ -374,12 +374,12 @@ fn flipping_back_from_outside_takes_off_both_linked_rules() {
                 place: figma_app(),
                 snoozed: Some(figma()),
                 state: OnOff::On,
-                until: Some(at("2026-10-17T07:00:00+02:00")),
+                end: turns_at("2026-10-17T07:00:00+02:00"),
             }],
             reply: None,
         }
     );
-    let morning = Some("2026-10-17T07:00:00+02:00");
+    let morning = turns_at("2026-10-17T07:00:00+02:00");
     assert_eq!(
         resettable(&staged),
         vec![
@@ -409,7 +409,7 @@ fn a_rule_set_over_a_linked_one_leaves_its_partner_unlinked() {
     let everywheres = adopted(
         Place::Everywhere,
         OnOff::On,
-        Some("2026-10-17T07:00:00+02:00"),
+        turns_at("2026-10-17T07:00:00+02:00"),
     );
     assert_eq!(
         resettable(&staged),

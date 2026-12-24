@@ -222,9 +222,9 @@ struct CheckWordingTests {
                 ))
     }
 
-    @Test func nightShiftMissingOnThisMacIsBroken() throws {
+    @Test func nightShiftUnavailableIsBroken() throws {
         let core = try atNoon()
-        #expect(check(core, .nightShift)! == (.broken, "Night Shift isn’t available on this Mac."))
+        #expect(check(core, .nightShift)! == (.broken, "Night Shift isn’t available."))
 
         core.report(
             fact: .statusChanged(

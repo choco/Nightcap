@@ -96,13 +96,16 @@ extension Wording {
     /// Where a rule comes from: the user's, until it graduates (ADR-0007).
     var adHoc: String { text("Ad-hoc") }
 
-    /// A rule's snooze, which says `state` until `end`: "Snoozed until 07:00", or with no end
-    /// "Snoozed until you turn it off".
-    func snoozed(_ state: OnOff, until end: Date?) -> String {
+    /// A rule's snooze, which says `state` until `end`: "Snoozed until 07:00", "Snoozed until the
+    /// schedule turns it off" while its turn isn't known, or with no end "Snoozed until you turn it
+    /// off".
+    func snoozed(_ state: OnOff, until end: RuleEnd) -> String {
         switch (state, end) {
-        case (_, let end?): text("Snoozed until \(time(end))")
-        case (.on, nil): text("Snoozed until you turn it off")
-        case (.off, nil): text("Snoozed until you turn it on")
+        case (_, .at(let end)): text("Snoozed until \(time(end))")
+        case (.on, .nextTurn): text("Snoozed until the schedule turns it off")
+        case (.off, .nextTurn): text("Snoozed until the schedule turns it on")
+        case (.on, .never): text("Snoozed until you turn it off")
+        case (.off, .never): text("Snoozed until you turn it on")
         }
     }
 
@@ -115,11 +118,13 @@ extension Wording {
 
     /// What a place's temporary rule says: "Night Shift on until 23:30".
     func forNow(_ temporary: TemporaryRule) -> String {
-        switch (temporary.state, temporary.until) {
-        case (.on, let until?): text("Night Shift on until \(time(until))")
-        case (.off, let until?): text("Night Shift off until \(time(until))")
-        case (.on, nil): text("Night Shift on until you turn it off")
-        case (.off, nil): text("Night Shift off until you turn it on")
+        switch (temporary.state, temporary.end) {
+        case (.on, .at(let end)): text("Night Shift on until \(time(end))")
+        case (.off, .at(let end)): text("Night Shift off until \(time(end))")
+        case (.on, .nextTurn): text("Night Shift on until the schedule turns it off")
+        case (.off, .nextTurn): text("Night Shift off until the schedule turns it on")
+        case (.on, .never): text("Night Shift on until you turn it off")
+        case (.off, .never): text("Night Shift off until you turn it on")
         }
     }
 

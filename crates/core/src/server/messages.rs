@@ -6,10 +6,9 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use jiff::Timestamp;
 use nightcap_protocol::{
-    AllowedBrowsers, Done, LoginItem, NotificationPermission, OnOff, Place, Refusal, RuleIdentity,
-    Schedule,
+    AllowedBrowsers, Done, LoginItem, NotificationPermission, OnOff, Place, Refusal, RuleEnd,
+    RuleIdentity, Schedule,
 };
 
 use crate::{Snapshot, TintPoint};
@@ -55,14 +54,17 @@ pub enum Fact {
         /// Whose write, if any, this status is the first to show (ADR-0004).
         switched_by: SwitchedBy,
     },
+    /// CoreBrightness can't say how Night Shift stands. The next `StatusChanged` says it's back,
+    /// and until one does the core asks for wakeups to have the status read again.
+    StatusUnavailable,
     /// The strength, 0 to 100, as the shell read it. CoreBrightness announces no strength
     /// change, so the shell reads it whenever something is about to show it.
     StrengthChanged {
         value: u8,
     },
     /// Sunrises and sunsets from CoreBrightness, from the day before to the day after. The
-    /// shell reports them at launch, on waking and before each `TimerFired`, so they never run
-    /// out.
+    /// shell reports them at launch, on waking, as the menu opens and before each `TimerFired`,
+    /// so they never run out.
     SunTimesChanged {
         sunrises: Vec<SystemTime>,
         sunsets: Vec<SystemTime>,
@@ -144,13 +146,13 @@ pub enum Effect {
     },
     CancelWakeup,
     /// Tells the user Night Shift switched outside Nightcap, taken as flipping what they see
-    /// (ADR-0018): `place` has a rule saying `state` until the schedule turns, at `until` if
-    /// its turn is known, snoozing its indefinite rule, if one decided.
+    /// (ADR-0018): `place` has a rule saying `state` until the schedule turns, which ends at
+    /// `end`, snoozing its indefinite rule, if one decided.
     Adopted {
         place: Place,
         snoozed: Option<RuleIdentity>,
         state: OnOff,
-        until: Option<Timestamp>,
+        end: RuleEnd,
     },
 }
 

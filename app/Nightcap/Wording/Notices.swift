@@ -14,13 +14,16 @@ extension Wording {
     }
 
     /// The rule, by its app's or site's `name`, that an outside change to `state` snoozed, and
-    /// until when: "Snoozed the Figma rule until 07:00.", or with no end "Snoozed the Figma rule
-    /// until you turn it off."
-    func snoozed(_ name: String, _ state: OnOff, until end: Date?) -> String {
+    /// until when: "Snoozed the Figma rule until 07:00.", "Snoozed the Figma rule until the schedule
+    /// turns it off." while its turn isn't known, or with no end "Snoozed the Figma rule until you
+    /// turn it off."
+    func snoozed(_ name: String, _ state: OnOff, until end: RuleEnd) -> String {
         switch (end, state) {
-        case (let end?, _): text("Snoozed the \(name) rule until \(time(end)).")
-        case (nil, .on): text("Snoozed the \(name) rule until you turn it off.")
-        case (nil, .off): text("Snoozed the \(name) rule until you turn it on.")
+        case (.at(let end), _): text("Snoozed the \(name) rule until \(time(end)).")
+        case (.nextTurn, .on): text("Snoozed the \(name) rule until the schedule turns it off.")
+        case (.nextTurn, .off): text("Snoozed the \(name) rule until the schedule turns it on.")
+        case (.never, .on): text("Snoozed the \(name) rule until you turn it off.")
+        case (.never, .off): text("Snoozed the \(name) rule until you turn it on.")
         }
     }
 

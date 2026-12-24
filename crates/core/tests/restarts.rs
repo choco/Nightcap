@@ -10,7 +10,7 @@ use common::{
     FIGMA_OFF, accessibility_granted, activate, activate_browser, activate_event, add_rule,
     adopted, at, books, custom_hours, echo, figma_app, forced, in_books_at_noon, late, launch,
     mail, minutes, on_by_the_schedule, on_figma, report_zurich_sun, reported, resettable, rules,
-    send, set, switched, until, until_turn, watch, written, yours,
+    send, set, switched, turns_at, until, until_turn, watch, written, yours,
 };
 
 /// Snoozes the Figma rule until 07:00, then turns Night Shift off everywhere for an hour.
@@ -132,7 +132,7 @@ fn rules_that_dont_say_since_when_they_wait_end_at_the_schedules_next_turn() {
             adopted(
                 Place::from(mail()),
                 OnOff::Off,
-                Some("2026-10-17T22:00:00+02:00")
+                turns_at("2026-10-17T22:00:00+02:00")
             ),
             yours(Place::Everywhere, OnOff::Off, Length::Indefinite),
         ]
@@ -171,7 +171,7 @@ fn rules_nightcap_never_keeps_are_dropped_from_state_json_on_start() {
             adopted(
                 Place::from(mail()),
                 OnOff::Off,
-                Some("2026-10-17T07:00:00+02:00")
+                turns_at("2026-10-17T07:00:00+02:00")
             ),
             yours(Place::Everywhere, OnOff::Off, Length::Indefinite),
         ]
@@ -255,7 +255,7 @@ fn after_a_clean_exit_night_shift_found_off_is_an_outside_change() {
         vec![adopted(
             Place::Everywhere,
             OnOff::Off,
-            Some("2026-10-17T22:00:00+02:00")
+            turns_at("2026-10-17T22:00:00+02:00")
         )]
     );
 }
@@ -336,7 +336,7 @@ fn a_force_left_on_while_away_is_forgotten_once_the_schedule_turns() {
         vec![adopted(
             Place::Everywhere,
             OnOff::Off,
-            Some("2026-10-18T22:00:00+02:00")
+            turns_at("2026-10-18T22:00:00+02:00")
         )]
     );
 }

@@ -205,7 +205,7 @@ struct Rule {
     says: OnOff,
     set_by: SetBy,
     length: Length,
-    /// When it ends, where it has an end in sight.
+    /// When it ends, where that's known.
     until: Option<Timestamp>,
 }
 
@@ -216,7 +216,7 @@ impl From<&protocol::Rule> for Rule {
             says: rule.says,
             set_by: SetBy::from(rule.set_by),
             length: Length::from(rule.length),
-            until: rule.length.end(),
+            until: rule.length.end().at(),
         }
     }
 }

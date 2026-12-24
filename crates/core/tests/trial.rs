@@ -10,7 +10,7 @@ mod common;
 
 use nightcap_core::{AppCommand, Effect, Fact, File, Scenario, Staged};
 use nightcap_protocol::{
-    Command, Decision, ExportFormat, Lasting, Length, OnOff, Payload, Place, Reason, Refusal,
+    Command, Decision, Done, ExportFormat, Lasting, Length, OnOff, Payload, Place, Reason, Refusal,
     Request, Response, Rule, RuleAdded, RuleIdentity, SetBy, TrialState,
 };
 
@@ -178,7 +178,7 @@ fn while_a_trial_stands_in_a_tap_off_and_on_returns_to_its_on() {
     assert_eq!(effects, vec![switched(true)]);
     assert_eq!(
         response,
-        Response::Ok(Payload::Decision(on_by_the_stand_in()))
+        Response::Ok(Payload::Done(Done::Decision(on_by_the_stand_in())))
     );
     assert_eq!(resettable(&staged), Vec::new());
 }
@@ -206,7 +206,7 @@ fn a_rule_added_mid_trial_forces_night_shift_off_while_its_app_is_in_front() {
     assert_eq!(effects, vec![switched(false)]);
     assert_eq!(
         response,
-        Response::Ok(Payload::RuleAdded {
+        Response::Ok(Payload::Done(Done::RuleAdded {
             rule: RuleAdded::New {
                 set_by: SetBy::Trial
             },
@@ -215,7 +215,7 @@ fn a_rule_added_mid_trial_forces_night_shift_off_while_its_app_is_in_front() {
                 place: notes_app(),
                 reasons: vec![Reason::Rule(notes_rule())],
             },
-        })
+        }))
     );
     echo(&staged, false);
     assert_eq!(activate(&staged, "com.apple.mail"), vec![switched(true)]);
@@ -232,12 +232,12 @@ fn turning_a_trial_rule_the_other_way_mid_trial_answers_that_the_trials_rule_cha
     assert!(
         matches!(
             response,
-            Response::Ok(Payload::RuleAdded {
+            Response::Ok(Payload::Done(Done::RuleAdded {
                 rule: RuleAdded::Changed {
                     set_by: SetBy::Trial
                 },
                 ..
-            })
+            }))
         ),
         "{response:?}"
     );

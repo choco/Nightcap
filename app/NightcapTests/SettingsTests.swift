@@ -321,6 +321,15 @@ struct SettingsTests {
         #expect(settings(core).rules.first?.label == "Snoozed until you turn it off")
     }
 
+    @Test func aRuleSnoozedBeforeTheSunTimesAreKnownSaysUntilTheScheduleTurnsItBack() throws {
+        let core = try staged(
+            "2026-10-16T12:00:00+02:00", config: "[rules.off]\napp = [\"com.figma.Desktop\"]\n",
+            reported(false, .sunsetToSunrise), front("com.figma.Desktop"),
+            written(true, .sunsetToSunrise, at: "2026-10-16T12:00:00+02:00"))
+
+        #expect(settings(core).rules.first?.label == "Snoozed until the schedule turns it off")
+    }
+
     @Test func aRuleIsSnoozedOnlyWhileItsPlacesTemporaryRuleSaysTheOtherWay() throws {
         let core = try forced(.command(.set(place: figmaApp, state: .on, length: .untilScheduleTurns)))
         #expect(settings(core).rules.first?.label == "Snoozed until 07:00")

@@ -146,7 +146,7 @@ Times are RFC 3339, in UTC. A place is written as the CLI's arguments take one: 
 | `schema` | The version of this JSON: 2. |
 | `nightcap.version` | The running Nightcap's version. |
 | `nightcap.install` | `self_managed`: it updates itself, and opens at login if the user chose it. `managed`: its installer updates and starts it. `dev_build`: a dev build, which does neither. |
-| `night_shift.state` | Night Shift as macOS last reported it: `on`, `off`, or `unavailable` on a Mac without it. |
+| `night_shift.state` | Night Shift as macOS last reported it: `on`, `off`, or `unavailable` on a Mac without it, and while macOS doesn't say. Then `strength`, `schedule`, `scheduled`, `next_on` and `next_off` are null. |
 | `night_shift.strength` | How warm Night Shift tints the display, 0 to 100; null until Nightcap has read it. |
 | `night_shift.schedule` | As the config writes it: `off`, `sunset-to-sunrise`, or custom hours such as `22:00-07:00`; null until macOS has reported it. |
 | `night_shift.scheduled` | What the schedule says now, `on` or `off`; null while the schedule, or the sunrise and sunset it follows, aren't known. |
@@ -174,7 +174,7 @@ A rule has:
 | `says` | `on` or `off`. |
 | `set_by` | `config`; `you`, from the menu, Settings or the CLI; `tour`, the user during the tour; or `outside_change`, a change in Control Center or System Settings that Nightcap adopted. |
 | `length` | `indefinite`; `until_schedule`, until the schedule next turns Night Shift the other way; or `until_time`. |
-| `until` | When it ends; null for an indefinite rule, or one until the schedule turns while no turn is coming. |
+| `until` | When it ends; null for an indefinite rule, or one until the schedule turns while no turn is coming or its time isn't known yet, as before macOS has worked out sunrise and sunset. |
 
 `nightcap rules list --json` prints `schema` and `rules` alone.
 

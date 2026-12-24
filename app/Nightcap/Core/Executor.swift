@@ -157,8 +157,8 @@ final class Executor {
             browser.watch(pid: pid, generation: generation)
         case .stopWatching:
             browser.stop()
-        case .adopted(_, let snoozed, let state, let until):
-            telling.tell(adoptedSnoozing: snoozed, state: state, until: until)
+        case .adopted(_, let snoozed, let state, let end):
+            telling.tell(adoptedSnoozing: snoozed, state: state, until: end)
         }
     }
 
@@ -244,7 +244,7 @@ protocol SystemSettingsOpening {
 protocol Telling {
     /// Night Shift switched outside Nightcap, taken as the user's change, which snoozed `snoozed`
     /// if a rule decided (ADR-0018).
-    func tell(adoptedSnoozing snoozed: RuleIdentity?, state: OnOff, until: Date?)
+    func tell(adoptedSnoozing snoozed: RuleIdentity?, state: OnOff, until end: RuleEnd)
     /// The core refused a command the app sent.
     func tell(refused command: Command, why: Refusal)
 }

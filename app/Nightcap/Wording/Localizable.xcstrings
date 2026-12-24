@@ -978,13 +978,16 @@
     "Night Shift is warming the screen." : {
 
     },
-    "Night Shift isn’t available on this Mac." : {
+    "Night Shift isn’t available." : {
 
     },
     "Night Shift off" : {
 
     },
     "Night Shift off until %@" : {
+
+    },
+    "Night Shift off until the schedule turns it on" : {
 
     },
     "Night Shift off until you turn it on" : {
@@ -997,6 +1000,9 @@
 
     },
     "Night Shift on until %@" : {
+
+    },
+    "Night Shift on until the schedule turns it off" : {
 
     },
     "Night Shift on until you turn it off" : {
@@ -1230,6 +1236,9 @@
         }
       }
     },
+    "Off at %@ until the schedule turns it on" : {
+
+    },
     "Off at %@ until you turn it on" : {
 
     },
@@ -1253,6 +1262,9 @@
         }
       }
     },
+    "Off in %@ until the schedule turns it on" : {
+
+    },
     "Off in %@ until you turn it on" : {
 
     },
@@ -1267,6 +1279,9 @@
       }
     },
     "Off until %@" : {
+
+    },
+    "Off until the schedule turns it on" : {
 
     },
     "Off until you turn it on" : {
@@ -1290,6 +1305,9 @@
           }
         }
       }
+    },
+    "On at %@ until the schedule turns it off" : {
+
     },
     "On at %@ until you turn it off" : {
 
@@ -1317,6 +1335,9 @@
         }
       }
     },
+    "On in %@ until the schedule turns it off" : {
+
+    },
     "On in %@ until you turn it off" : {
 
     },
@@ -1334,6 +1355,9 @@
 
     },
     "On until %@" : {
+
+    },
+    "On until the schedule turns it off" : {
 
     },
     "On until you turn it off" : {
@@ -1509,6 +1533,12 @@
         }
       }
     },
+    "Snoozed the %@ rule until the schedule turns it off." : {
+
+    },
+    "Snoozed the %@ rule until the schedule turns it on." : {
+
+    },
     "Snoozed the %@ rule until you turn it off." : {
 
     },
@@ -1516,6 +1546,12 @@
 
     },
     "Snoozed until %@" : {
+
+    },
+    "Snoozed until the schedule turns it off" : {
+
+    },
+    "Snoozed until the schedule turns it on" : {
 
     },
     "Snoozed until you turn it off" : {
@@ -1799,6 +1835,9 @@
 
     },
     "When the schedule starts" : {
+
+    },
+    "When the schedule turns isn’t known yet." : {
 
     },
     "When you continue, Nightcap turns it on for the tour, and back off once it ends." : {

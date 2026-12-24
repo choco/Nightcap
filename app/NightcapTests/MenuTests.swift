@@ -193,14 +193,14 @@ struct MenuTests {
                 forced(.command(.set(place: figmaApp, state: .on, length: .untilScheduleTurns))).appRow,
                 "On until 07:00, then your config’s rule"
             ),
-            // Without the sun times, an outside change holds the site in front with no end.
+            // Without the sun times, the turn an outside change waits for isn't known yet.
             (
                 staged(
                     "2026-10-16T12:00:00+02:00", config: "websites = true\n[rules.on]\ndomain = [\"figma.com\"]\n",
                     accessibilityGranted, reported(false, .sunsetToSunrise), front("com.apple.Safari", browser: true),
                     host("figma.com"), written(true, .sunsetToSunrise, at: "2026-10-16T12:00:00+02:00"),
                     written(false, .sunsetToSunrise, at: "2026-10-16T12:00:30+02:00")
-                ).siteRow, "Off until you turn it on, then your config’s rule"
+                ).siteRow, "Off until the schedule turns it on, then your config’s rule"
             ),
         ]
         for (row, line) in lines {

@@ -19,8 +19,8 @@ use common::{
     FIGMA_OFF, accessibility_granted, activate_browser, activate_browser_event, activate_event,
     ad_hoc, add_rule, adopted, app_rule, ask, at, begin_trial, custom_hours, domain_rule,
     figma_app, forced, host_event, listed, mail, minutes, noon, off_by_the_schedule,
-    on_by_the_schedule, on_figma, only, permissions, report_zurich_sun, reported, send, set, until,
-    until_turn, written, yours,
+    on_by_the_schedule, on_figma, only, permissions, report_zurich_sun, reported, send, set,
+    turns_at, until, until_turn, written, yours,
 };
 
 /// Every query's answer over the socket, all asked in one request, in the order asked and however
@@ -302,7 +302,7 @@ fn front_answers_an_external_on_over_the_rule_it_snoozed() {
         Some(adopted(
             figma_app(),
             OnOff::On,
-            Some("2026-10-17T07:00:00+02:00")
+            turns_at("2026-10-17T07:00:00+02:00")
         ))
     );
     assert_eq!(figma.gives, OnOff::On);

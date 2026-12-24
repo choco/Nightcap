@@ -245,6 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onOpen: { [weak self] in
                 self?.tour?.menuOpened()
                 self?.askForSiteIcons()
+                reporter.readNightShiftAgain()
                 Task { await reporter.reportSystemState() }
             },
             onClose: { [weak self] in self?.tour?.menuClosed() })

@@ -18,7 +18,10 @@ fn update_in_a_self_managed_release_starts_sparkles_check() {
     let (effects, response) = send(&staged, Command::CheckForUpdates);
 
     assert_eq!(effects, vec![Effect::CheckForUpdates]);
-    assert_eq!(response, Response::Ok(Payload::UpdateCheckStarted));
+    assert_eq!(
+        response,
+        Response::Ok(Payload::Done(Done::UpdateCheckStarted))
+    );
 }
 
 #[test]

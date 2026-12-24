@@ -87,7 +87,9 @@ fn reload_applies_a_changed_config() {
     assert_eq!(effects, vec![switched(false)]);
     assert_eq!(
         response,
-        Response::Ok(Payload::Rules(vec![listed(app_rule("com.figma.Desktop"))]))
+        Response::Ok(Payload::Done(Done::Rules(vec![listed(app_rule(
+            "com.figma.Desktop"
+        ))])))
     );
 }
 
@@ -129,7 +131,7 @@ fn setting_a_rules_place_the_other_way_snoozes_the_rule_for_that_length() {
     assert_eq!(effects, vec![switched(true)]);
     assert_eq!(
         response,
-        Response::Ok(Payload::Decision(Decision {
+        Response::Ok(Payload::Done(Done::Decision(Decision {
             state: Some(OnOff::On),
             place: figma_app(),
             reasons: vec![
@@ -140,7 +142,7 @@ fn setting_a_rules_place_the_other_way_snoozes_the_rule_for_that_length() {
                 )),
                 Reason::Rule(app_rule("com.figma.Desktop")),
             ],
-        }))
+        })))
     );
 }
 
@@ -187,11 +189,11 @@ fn reset_puts_a_snoozed_rule_back_early() {
 
     assert_eq!(
         response,
-        Response::Ok(Payload::Decision(Decision {
+        Response::Ok(Payload::Done(Done::Decision(Decision {
             state: Some(OnOff::Off),
             place: figma_app(),
             reasons: vec![Reason::Rule(app_rule("com.figma.Desktop"))],
-        }))
+        })))
     );
     assert_eq!(resettable(&staged), Vec::new());
 }
@@ -249,7 +251,7 @@ fn adding_the_rule_a_snoozed_app_already_has_ends_the_snooze() {
     assert!(effects.contains(&switched(false)));
     assert_eq!(
         response,
-        Response::Ok(Payload::RuleAdded {
+        Response::Ok(Payload::Done(Done::RuleAdded {
             rule: RuleAdded::AlreadySays {
                 set_by: SetBy::Config
             },
@@ -258,7 +260,7 @@ fn adding_the_rule_a_snoozed_app_already_has_ends_the_snooze() {
                 place: figma_app(),
                 reasons: vec![Reason::Rule(app_rule("com.figma.Desktop"))],
             },
-        })
+        }))
     );
     assert_eq!(resettable(&staged), Vec::new());
 }
@@ -299,14 +301,14 @@ fn an_added_rule_applies_at_once_and_survives_a_restart() {
     assert_eq!(effects, vec![switched(false)]);
     assert_eq!(
         response,
-        Response::Ok(Payload::RuleAdded {
+        Response::Ok(Payload::Done(Done::RuleAdded {
             rule: RuleAdded::New { set_by: SetBy::You },
             decision: Decision {
                 state: Some(OnOff::Off),
                 place: figma_app(),
                 reasons: vec![Reason::Rule(ad_hoc(figma()))],
             },
-        })
+        }))
     );
     let staged = staged.restart_at(at("2026-10-16T23:10:00+02:00"));
     assert_eq!(rules(&staged), vec![ad_hoc(figma())]);
@@ -475,10 +477,10 @@ fn adding_a_rule_makes_the_users_rule_say_that_way_replacing_one_that_said_the_o
     assert!(
         matches!(
             response,
-            Response::Ok(Payload::RuleAdded {
+            Response::Ok(Payload::Done(Done::RuleAdded {
                 rule: RuleAdded::Changed { set_by: SetBy::You },
                 ..
-            })
+            }))
         ),
         "{response:?}"
     );

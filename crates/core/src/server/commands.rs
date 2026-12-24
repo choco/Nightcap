@@ -380,6 +380,7 @@ fn kind(refusal: &Refusal) -> &'static str {
         Refusal::TooLong { .. } => "length too long",
         Refusal::Passed => "time passed",
         Refusal::NoSchedule => "no schedule",
+        Refusal::TurnNotKnown => "the schedule's turn not known",
         Refusal::IndefiniteIsAdded => "indefinite rule is added",
         Refusal::ConfigSays { .. } => "the config says otherwise",
         Refusal::ConfigRule { .. } => "a config rule",

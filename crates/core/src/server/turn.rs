@@ -6,9 +6,35 @@ use jiff::{SignedDuration, Timestamp};
 use nightcap_protocol::{NightShift, OnOff, Reason, Schedule};
 
 use crate::schedule::CheckedSchedule;
-use crate::server::state::{Inner, Session};
+use crate::server::state::{Inner, Left, Session};
 use crate::setup::checks::SUN_TIMES_PATIENCE;
 use crate::{Effect, SwitchedBy};
+
+/// When to read again what CoreBrightness has gone without since `since`: at the next whole
+/// minute for as long as it can take to have the sun times, then at the next quarter of an hour. A
+/// Mac can go without them for good, with Location Services off, where a wakeup each minute would
+/// never stop; every quarter hour adds a third at most to what the app's own five-minute reads
+/// cost, and waking or opening the menu reads them sooner.
+fn next_read(since: Timestamp, now: Timestamp) -> Timestamp {
+    let minutes = if now.duration_since(since) < SUN_TIMES_PATIENCE {
+        1
+    } else {
+        15
+    };
+    #[expect(
+        clippy::expect_used,
+        reason = "rounding fails only beside jiff's limits, millennia from any clock"
+    )]
+    let last = now
+        .round(
+            jiff::TimestampRound::new()
+                .smallest(jiff::Unit::Minute)
+                .increment(minutes)
+                .mode(jiff::RoundMode::Trunc),
+        )
+        .expect("a quarter of an hour divides a day");
+    last + SignedDuration::from_mins(minutes)
+}
 
 impl Inner {
     /// Night Shift as CoreBrightness reports it: while the session is this user's, a schedule
@@ -28,12 +54,20 @@ impl Inner {
         }
         self.facts.written_at = written_at;
         self.facts.on_its_way = None;
+        self.facts.unread_since = None;
+        let left = self.facts.left.take();
         let observed = if enabled {
             NightShift::On
         } else {
             NightShift::Off
         };
-        let switched = std::mem::replace(&mut self.facts.night_shift, observed) != observed;
+        let last = std::mem::replace(&mut self.facts.night_shift, observed);
+        if last != observed
+            && last != NightShift::Unavailable
+            && switched_by == SwitchedBy::Schedule
+        {
+            tracing::info!("the schedule turned Night Shift {}", OnOff::from(enabled));
+        }
         // A shell bug, logged rather than a panic, which would stop the app (ADR-0002).
         let checked = CheckedSchedule::try_from(schedule)
             .inspect_err(|error| {
@@ -59,34 +93,47 @@ impl Inner {
             self.rules.schedule_edited();
             None
         } else {
-            self.reconcile(enabled, switched_by, switched, now)
+            self.reconcile(enabled, switched_by, left, now)
         }
+    }
+
+    /// CoreBrightness can't say how Night Shift stands: nothing is written, and clients hear it's
+    /// unavailable, until it can. The schedule and the rules stay as they were, and where Night
+    /// Shift was left is kept for the report that shows it again, so that going unread for a while
+    /// is no outside change and ends no rule (ADR-0004).
+    pub(crate) fn status_unavailable(&mut self, now: Timestamp) {
+        if self.facts.session == Session::Away {
+            return;
+        }
+        self.facts.unread_since.get_or_insert(now);
+        if self.facts.night_shift == NightShift::Unavailable {
+            return;
+        }
+        tracing::warn!("Night Shift is unavailable");
+        self.facts.left = self.left();
+        self.facts.on_its_way = None;
+        self.facts.night_shift = NightShift::Unavailable;
     }
 
     /// Reconciles a status callback with what the core wants, by whose write it shows
     /// (ADR-0004). The schedule's switch and Nightcap's own write need nothing. Another app's
     /// write that differs from what the core wants, or that comes while nothing decides yet, is
-    /// an outside change, handled like the equivalent command (ADR-0018), and told.
+    /// an outside change, handled like the equivalent command (ADR-0018), and told, unless Night
+    /// Shift is only where it was `left` as it went unread.
     fn reconcile(
         &mut self,
         enabled: bool,
         switched_by: SwitchedBy,
-        switched: bool,
+        left: Option<Left>,
         now: Timestamp,
     ) -> Option<Effect> {
         let observed = OnOff::from(enabled);
-        if self.facts.left_by_last_run.take() == Some(observed) {
-            tracing::info!("Night Shift is where the last run left it");
+        if left.is_some_and(|left| left.shows(observed, now)) {
+            tracing::info!("Night Shift is where it was left");
             return None;
         }
         match switched_by {
-            SwitchedBy::Schedule => {
-                if switched {
-                    tracing::info!("the schedule turned Night Shift {observed}");
-                }
-                None
-            }
-            SwitchedBy::Nightcap => None,
+            SwitchedBy::Schedule | SwitchedBy::Nightcap => None,
             SwitchedBy::Outside => {
                 if self.decision(now).state == Some(observed) {
                     return None;
@@ -120,10 +167,11 @@ impl Inner {
     /// Keeps the shell's one wakeup at the next schedule transition or the end of a rule,
     /// whichever comes first, asking only when that changes. Sunset to sunrise with no
     /// transition ahead lacks the sun times, which CoreBrightness can take a minute or two after
-    /// login to work out, so the wakeup comes at the next whole minute instead: the shell reads
-    /// them again before each. It comes too as the patience for them ends, when going without
-    /// them becomes a problem with no input to show it, so that the problem appears in a fact's
-    /// turn.
+    /// login to work out, so the wakeup comes at the `next_read` instead: the shell reads them, and
+    /// Night Shift's status, again before each. It does too while CoreBrightness can't say how
+    /// Night Shift stands. It comes as well as the patience for the sun times ends, when going
+    /// without them becomes a problem with no input to show it, so that the problem appears in a
+    /// fact's turn.
     pub(crate) fn reschedule(&mut self, now: Timestamp) -> Option<Effect> {
         let transition = self
             .facts
@@ -133,27 +181,23 @@ impl Inner {
             && self.facts.timeline.schedule == Some(CheckedSchedule::SunsetToSunrise);
         self.facts.sun_times_awaited_since =
             awaits_sun_times.then(|| self.facts.sun_times_awaited_since.unwrap_or(now));
-        #[expect(
-            clippy::expect_used,
-            reason = "rounding fails only beside jiff's limits, millennia from any clock"
-        )]
-        let retry = awaits_sun_times.then(|| {
-            now.round(
-                jiff::TimestampRound::new()
-                    .smallest(jiff::Unit::Minute)
-                    .mode(jiff::RoundMode::Trunc),
-            )
-            .expect("a minute rounds any time")
-                + SignedDuration::from_mins(1)
-        });
+        // The shell reads the status as the session comes back, and reports none of it before.
+        let unread_since = self
+            .facts
+            .unread_since
+            .filter(|_| self.facts.session != Session::Away);
+        let reads = [self.facts.sun_times_awaited_since, unread_since]
+            .into_iter()
+            .flatten()
+            .map(|since| next_read(since, now));
         let patience_ends = self
             .facts
             .sun_times_awaited_since
             .map(|since| since + SUN_TIMES_PATIENCE)
             .filter(|ends| *ends > now);
         let next = transition
-            .or(retry)
             .into_iter()
+            .chain(reads)
             .chain(patience_ends)
             .chain(self.rules.ends())
             .min();

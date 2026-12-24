@@ -5,8 +5,8 @@ mod common;
 
 use nightcap_core::{Effect, Fact};
 use nightcap_protocol::{
-    Command, Decision, Lasting, Length, OnOff, Payload, Place, Reason, Refusal, Response, Rule,
-    Schedule,
+    Command, Decision, Done, Lasting, Length, OnOff, Payload, Place, Reason, Refusal, Response,
+    Rule, RuleEnd, Schedule,
 };
 
 use common::{
@@ -17,14 +17,14 @@ use common::{
 
 /// The answer to a command that leaves Night Shift on at 23:00 by the custom hours.
 fn following_the_custom_hours_until_morning() -> Response {
-    Response::Ok(Payload::Decision(Decision {
+    Response::Ok(Payload::Done(Done::Decision(Decision {
         state: Some(OnOff::On),
         place: Place::Everywhere,
         reasons: vec![Reason::Schedule {
             state: OnOff::On,
             until: Some(at("2026-10-17T07:00:00+02:00")),
         }],
-    }))
+    })))
 }
 
 #[test]
@@ -39,7 +39,7 @@ fn a_command_while_night_shift_is_unavailable_is_refused() {
 
 /// Everywhere set by `rule`, with no end, over no schedule.
 fn everywhere_by(rule: Rule) -> Response {
-    Response::Ok(Payload::Decision(Decision {
+    Response::Ok(Payload::Done(Done::Decision(Decision {
         state: Some(rule.says),
         place: Place::Everywhere,
         reasons: vec![
@@ -49,19 +49,19 @@ fn everywhere_by(rule: Rule) -> Response {
                 until: None,
             },
         ],
-    }))
+    })))
 }
 
 /// Everywhere off by having no schedule, with nothing over it.
 fn off_with_no_schedule() -> Response {
-    Response::Ok(Payload::Decision(Decision {
+    Response::Ok(Payload::Done(Done::Decision(Decision {
         state: Some(OnOff::Off),
         place: Place::Everywhere,
         reasons: vec![Reason::Schedule {
             state: OnOff::Off,
             until: None,
         }],
-    }))
+    })))
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn on_while_everywhere_says_on_writes_nothing() {
     assert_eq!(effects, Vec::new());
     assert_eq!(
         response,
-        everywhere_by(adopted(Place::Everywhere, OnOff::On, None))
+        everywhere_by(adopted(Place::Everywhere, OnOff::On, RuleEnd::Never))
     );
 }
 
@@ -444,11 +444,11 @@ fn in_front_of_a_rule_the_switch_changes_everywhere_and_the_rule_keeps_its_say()
     assert_eq!(effects, Vec::new());
     assert_eq!(
         response,
-        Response::Ok(Payload::Decision(Decision {
+        Response::Ok(Payload::Done(Done::Decision(Decision {
             state: Some(OnOff::Off),
             place: figma_app(),
             reasons: vec![Reason::Rule(app_rule("com.figma.Desktop"))],
-        }))
+        })))
     );
     assert_eq!(
         resettable(&staged),
@@ -480,7 +480,7 @@ fn turning_night_shift_off_everywhere_leaves_a_snoozed_rule_warm() {
     let (effects, response) = send(&staged, Command::Off);
 
     assert_eq!(effects, Vec::new());
-    let Response::Ok(Payload::Decision(decision)) = response else {
+    let Response::Ok(Payload::Done(Done::Decision(decision))) = response else {
         panic!("{response:?}");
     };
     assert_eq!((decision.state, decision.place), (Some(OnOff::On), figma));

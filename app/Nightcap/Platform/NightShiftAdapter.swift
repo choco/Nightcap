@@ -425,14 +425,13 @@ final class NightShiftAdapter: NightShiftWriting {
 
     /// Reports the status again while the last write goes unshown: a write that landed is then
     /// shown, and one that didn't has the core ask for it again, if it still wants it (ADR-0004).
-    /// While CoreBrightness can't say, as during a restart of its daemon, it's asked again later.
+    /// While CoreBrightness can't say, as during a restart of its daemon, the core hears that
+    /// instead, and it's asked again for as long as the write would count as Nightcap's; after that,
+    /// the core's own wakeups have it read.
     private func rereadStatus() {
         reread = nil
         guard writes.overdue(now: SuspendingClock().now) else { return }
-        guard status != nil else {
-            scheduleReread()
-            return
-        }
+        if status == nil, writes.claimed(now: SuspendingClock().now) { scheduleReread() }
         log.notice("no report showed Nightcap's last write; reading the status again")
         onChange()
     }

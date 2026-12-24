@@ -140,7 +140,7 @@ struct Settings: Equatable {
             else { return nil }
             return ForNowRow(
                 identity: identity,
-                label: words.forNow(Wording.TemporaryRule(state: rule.says, until: rule.length.end())),
+                label: words.forNow(Wording.TemporaryRule(state: rule.says, end: rule.length.end())),
                 button: CommandButton(title: words.end, command: .reset(rule.place)))
         }
         version = snapshot.about().version

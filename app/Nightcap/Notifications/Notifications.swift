@@ -46,10 +46,10 @@ final class Notifications: NSObject {
 }
 
 extension Notifications: Telling {
-    func tell(adoptedSnoozing snoozed: RuleIdentity?, state: OnOff, until: Date?) {
+    func tell(adoptedSnoozing snoozed: RuleIdentity?, state: OnOff, until end: RuleEnd) {
         guard
             let notice = Notice(
-                adoptedSnoozing: snoozed, state: state, until: until, frontApp: frontApp, words: .system)
+                adoptedSnoozing: snoozed, state: state, until: end, frontApp: frontApp, words: .system)
         else { return }
         post(notice)
     }

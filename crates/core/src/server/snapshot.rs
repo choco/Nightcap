@@ -6,9 +6,9 @@ use std::sync::{Arc, Mutex};
 use jiff::Timestamp;
 
 use nightcap_protocol::{
-    About, AllowedBrowsers, Answer, Checks, ConfigState, ExportFormat, Front, NightShiftState,
-    OnOff, Payload, Permissions, Preferences, Query, Response, RuleIdentity, Rules, Schedule,
-    TrialState, WebsiteChecking,
+    About, AllowedBrowsers, Answer, Checks, ConfigState, ExportFormat, Front, NightShift,
+    NightShiftState, OnOff, Payload, Permissions, Preferences, Query, Response, RuleIdentity,
+    Rules, Schedule, TrialState, WebsiteChecking,
 };
 
 use crate::lock::lock;
@@ -86,17 +86,8 @@ impl Snapshot {
     /// The core as `inner` stands after the input it decided at `now`.
     pub(crate) fn of(inner: &Inner, now: Timestamp) -> Self {
         let facts = &inner.facts;
-        let timeline = &facts.timeline;
         Self {
-            night_shift: NightShiftState {
-                state: facts.night_shift,
-                strength: inner.strength,
-                schedule: timeline.schedule.map(Schedule::from),
-                scheduled: timeline.scheduled_state(facts.applied_until),
-                // A turn on is what ends an off, and a turn off what ends an on.
-                next_on: timeline.next_turn(facts.applied_until, OnOff::Off),
-                next_off: timeline.next_turn(facts.applied_until, OnOff::On),
-            },
+            night_shift: night_shift(inner),
             front: (inner.rules).front(&facts.world(now), inner.front_watch()),
             rules: inner.rules.rules(),
             config: ConfigState {
@@ -149,6 +140,32 @@ impl Snapshot {
             Query::About => Answer::About(self.about()),
             Query::Export(format) => Answer::Export(self.export(*format)),
         }
+    }
+}
+
+/// Night Shift as last reported. While it's unavailable, what the core last knew of it isn't
+/// given as how it stands.
+fn night_shift(inner: &Inner) -> NightShiftState {
+    let facts = &inner.facts;
+    let timeline = &facts.timeline;
+    if facts.night_shift == NightShift::Unavailable {
+        return NightShiftState {
+            state: NightShift::Unavailable,
+            strength: None,
+            schedule: None,
+            scheduled: None,
+            next_on: None,
+            next_off: None,
+        };
+    }
+    NightShiftState {
+        state: facts.night_shift,
+        strength: inner.strength,
+        schedule: timeline.schedule.map(Schedule::from),
+        scheduled: timeline.scheduled_state(facts.applied_until),
+        // A turn on is what ends an off, and a turn off what ends an on.
+        next_on: timeline.next_turn(facts.applied_until, OnOff::Off),
+        next_off: timeline.next_turn(facts.applied_until, OnOff::On),
     }
 }
 

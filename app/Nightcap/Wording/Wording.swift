@@ -35,11 +35,11 @@ struct Wording {
         case site(domain: String)
     }
 
-    /// A temporary rule as the words tell it: on or off, until a time, or with no end until the
-    /// user turns it back.
+    /// A temporary rule as the words tell it: on or off, until a time, or until the schedule turns
+    /// Night Shift back while its next turn isn't known, or with no end until the user does.
     struct TemporaryRule: Equatable {
         let state: OnOff
-        let until: Date?
+        let end: RuleEnd
     }
 
     /// `value` from the catalog in this bundle: the app's, or the test bundle's, which compiles

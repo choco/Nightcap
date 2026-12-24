@@ -55,7 +55,7 @@ private final class Mac: NightShiftWriting, LoginItemRegistering, Updating, Wake
     func ask() { record(.askForAccessibility) }
     func allowNotifications() { record(.allowNotifications) }
     func open(_ pane: SystemSettingsPane) { record(.open(pane)) }
-    func tell(adoptedSnoozing snoozed: RuleIdentity?, state: OnOff, until: Date?) {
+    func tell(adoptedSnoozing snoozed: RuleIdentity?, state: OnOff, until end: RuleEnd) {
         record(.toldAdopted(snoozed: snoozed, state: state))
     }
     func tell(refused command: Command, why: Refusal) { record(.toldRefused(command, why)) }
@@ -171,7 +171,7 @@ struct ExecutorTests {
             Outcome(
                 cause: .fact,
                 effects: [
-                    .adopted(place: .everywhere, snoozed: nil, state: .off, until: sunrise),
+                    .adopted(place: .everywhere, snoozed: nil, state: .off, end: .at(sunrise)),
                     .setNightShift(enabled: false, tint: nil),
                 ], reply: nil))
         shell.tell(Outcome(cause: .command, effects: [], reply: Replied(ticket: 1, reply: refused)))

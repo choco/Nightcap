@@ -9,7 +9,7 @@ mod set;
 use jiff::{SignedDuration, Timestamp};
 use nightcap_protocol::{
     BundleId, Decision, Front, FrontWatch, Lasting, Length, OnOff, Place, Reason, Refusal, Rule,
-    RuleAdded, RuleIdentity, SetBy, TrialState,
+    RuleAdded, RuleEnd, RuleIdentity, SetBy, TrialState,
 };
 
 pub(crate) use kept::KeptRule;
@@ -143,13 +143,10 @@ impl Rules {
             },
             Lasting::Until(until) if until <= world.now => return Err(Refusal::Passed),
             Lasting::Until(until) => Length::Until { until },
-            Lasting::UntilScheduleTurns => Length::UntilScheduleTurns {
-                until: Some(
-                    world
-                        .timeline
-                        .next_turn(world.applied_until, state)
-                        .ok_or(Refusal::NoSchedule)?,
-                ),
+            Lasting::UntilScheduleTurns => match world.timeline.turn(world.applied_until, state) {
+                end @ RuleEnd::At(_) => Length::UntilScheduleTurns { end },
+                RuleEnd::NextTurn => return Err(Refusal::TurnNotKnown),
+                RuleEnd::Never => return Err(Refusal::NoSchedule),
             },
             Lasting::Indefinite => Length::Indefinite,
         };
@@ -182,19 +179,19 @@ impl Rules {
         if decision.state == Some(state) {
             return None;
         }
-        let until = world.timeline.next_turn(world.applied_until, state);
+        let end = world.timeline.turn(world.applied_until, state);
         // A turn that can't be placed yet may turn out to have come since the write, which macOS
         // then performs over it (ADR-0004).
-        let since = match (until, written_at) {
-            (None, Some(written)) => written.min(world.applied_until),
+        let since = match (end, written_at) {
+            (RuleEnd::NextTurn | RuleEnd::Never, Some(written)) => written.min(world.applied_until),
             _ => world.applied_until,
         };
         let place = decision.place;
-        self.live.adopt(&place, state, until, since);
+        self.live.adopt(&place, state, end, since);
         if place != Place::Everywhere {
             while self.live.peel(&Place::Everywhere, Some(state)) {}
             if self.everywhere_says(world) != Some(state) {
-                self.live.link_adoption(&place, state, until, since);
+                self.live.link_adoption(&place, state, end, since);
             }
         }
         let snoozed = decision.reasons.iter().find_map(|reason| match reason {
@@ -208,7 +205,7 @@ impl Rules {
             place,
             snoozed,
             state,
-            until,
+            end,
         })
     }
 
@@ -329,9 +326,11 @@ impl Rules {
         self.live.listed()
     }
 
-    /// When each rule with an end ends.
+    /// When each rule whose end is known ends.
     pub(crate) fn ends(&self) -> impl Iterator<Item = Timestamp> {
-        self.live.temporary().filter_map(|rule| rule.length.end())
+        self.live
+            .temporary()
+            .filter_map(|rule| rule.length.end().at())
     }
 
     /// Whether the forces are released, on the way out, where only everywhere's rules still
@@ -491,7 +490,7 @@ mod tests {
 
     fn until_turn(instant: &str) -> Length {
         Length::UntilScheduleTurns {
-            until: Some(at(instant)),
+            end: RuleEnd::At(at(instant)),
         }
     }
 
@@ -774,7 +773,8 @@ mod tests {
     fn a_refused_change_leaves_the_places_as_they_were() {
         let lent = Lent::at(NIGHT).app("com.figma.Desktop");
         let world = lent.world();
-        let unscheduled = Lent::unscheduled(NIGHT);
+        let mut unscheduled = Lent::at(NIGHT);
+        unscheduled.timeline.schedule = Some(CheckedSchedule::Off);
         let figma = place("app:com.figma.Desktop");
         let before = places(
             vec![config("app:com.figma.Desktop", OnOff::Off)],

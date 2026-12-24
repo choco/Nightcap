@@ -27,7 +27,8 @@ final class Reporter {
     private var reportedStrength: UInt8?
     private var observers: [NSObjectProtocol] = []
 
-    /// `nightShift` is nil while Night Shift is unavailable.
+    /// `nightShift` is nil where CoreBrightness isn't as the adapter expects, so there's nothing to
+    /// read again.
     init(
         core: Core, nightShift: NightShiftAdapter?, accessibility: AccessibilityPermission, loginItem: LoginItemAdapter
     ) {
@@ -117,10 +118,14 @@ final class Reporter {
         core.report(fact: .permissionsChanged(browsers: permissions.browsers, notifications: notifications))
     }
 
-    /// Night Shift as CoreBrightness reports it, and whose write the status is the first to show.
-    /// False when CoreBrightness can't say.
+    /// Night Shift as CoreBrightness reports it, and whose write the status is the first to show,
+    /// or that it can't say, for which this returns false.
     @discardableResult func reportNightShift() -> Bool {
-        guard let (status, switchedBy) = nightShift?.report() else { return false }
+        guard let nightShift else { return false }
+        guard let (status, switchedBy) = nightShift.report() else {
+            core.report(fact: .statusUnavailable)
+            return false
+        }
         core.report(
             fact: .statusChanged(
                 enabled: status.enabled, schedule: status.schedule, sunScheduleSetAside: status.sunScheduleSetAside,
@@ -133,9 +138,17 @@ final class Reporter {
         core.report(fact: .hostChanged(generation: generation, host: host))
     }
 
-    /// The sun times, then the wakeup itself, as one comes due.
-    func wakeupCameDue() {
+    /// The sun times, then Night Shift's status, whenever a change to them may have gone unheard:
+    /// on waking, before each wakeup and as the menu opens. A callback can be lost, and none is
+    /// known to say that CoreBrightness stopped answering or answers again (ADR-0004).
+    func readNightShiftAgain() {
         reportSunTimes()
+        reportNightShift()
+    }
+
+    /// Night Shift read again, then the wakeup itself, as one comes due.
+    func wakeupCameDue() {
+        readNightShiftAgain()
         core.report(fact: .timerFired)
     }
 
@@ -156,7 +169,8 @@ final class Reporter {
     }
 
     /// CoreBrightness reports sun times only a day either side of now, so they're re-read
-    /// whenever time may have moved on: at launch, on waking and before each wakeup.
+    /// whenever time may have moved on: at launch, as the session comes back and with each
+    /// `readNightShiftAgain()`.
     private func reportSunTimes() {
         guard let sunTimes = nightShift?.sunTimes else { return }
         core.report(fact: .sunTimesChanged(sunrises: sunTimes.sunrises, sunsets: sunTimes.sunsets))
@@ -199,7 +213,7 @@ final class Reporter {
                 forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.reportSunTimes()
+                    self?.readNightShiftAgain()
                     self?.core.report(fact: .woke)
                 }
             })

@@ -472,7 +472,7 @@ fn nightcap_wakes_as_the_patience_for_sun_times_ends() {
     staged.set_now(at("2026-10-16T01:50:30+02:00"));
     let outcome = staged.report(Fact::TimerFired);
     assert_eq!(outcome.cause, Cause::Fact);
-    assert_eq!(outcome.effects, vec![wakeup("2026-10-16T01:51:00+02:00")]);
+    assert_eq!(outcome.effects, vec![wakeup("2026-10-16T02:00:00+02:00")]);
     assert_eq!(
         found(&staged, CheckKind::NightShift),
         Some((

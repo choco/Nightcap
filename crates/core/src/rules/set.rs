@@ -3,7 +3,7 @@
 
 use jiff::Timestamp;
 use nightcap_protocol::{
-    Length, ListedRule, OnOff, Place, Refusal, Rule, RuleAdded, RuleIdentity, SetBy,
+    Length, ListedRule, OnOff, Place, Refusal, Rule, RuleAdded, RuleEnd, RuleIdentity, SetBy,
 };
 
 use super::{KeptRule, indefinite, is_turn, loggable, rule};
@@ -140,16 +140,10 @@ impl RuleSet {
         self.put_indefinite(switched);
     }
 
-    /// Sets an outside change's rule, waiting since `since` for the schedule's turn, at `until`
-    /// where that can be placed.
-    pub(super) fn adopt(
-        &mut self,
-        place: &Place,
-        says: OnOff,
-        until: Option<Timestamp>,
-        since: Timestamp,
-    ) {
-        let length = Length::UntilScheduleTurns { until };
+    /// Sets an outside change's rule, waiting since `since` for the schedule's turn, which ends
+    /// it at `end`.
+    pub(super) fn adopt(&mut self, place: &Place, says: OnOff, end: RuleEnd, since: Timestamp) {
+        let length = Length::UntilScheduleTurns { end };
         self.put(
             rule(place.clone(), says, length, SetBy::OutsideChange),
             since,
@@ -162,12 +156,12 @@ impl RuleSet {
         &mut self,
         place: &Place,
         says: OnOff,
-        until: Option<Timestamp>,
+        end: RuleEnd,
         since: Timestamp,
     ) {
-        self.adopt(place, says, until, since);
+        self.adopt(place, says, end, since);
         if *place != Place::Everywhere {
-            self.adopt(&Place::Everywhere, says, until, since);
+            self.adopt(&Place::Everywhere, says, end, since);
             self.linked = Some(place.clone());
         }
     }
@@ -386,14 +380,25 @@ impl RuleSet {
 
 /// Whether `rule` is of a kind Nightcap keeps in `state.json` (ADR-0018): a temporary rule, the
 /// user's or an outside change's until the schedule turns, as Adoption sets it, or everywhere's
-/// indefinite rule, the switch's. A rule of the user's until the schedule turns always has a
-/// turn to wait for: the command that would set one without it is refused.
+/// indefinite rule, the switch's. A rule of the user's until the schedule turns always knows its
+/// turn: the command that would set one without it is refused.
 fn keepable(rule: &Rule) -> bool {
     match (rule.set_by, rule.length) {
         (SetBy::You, Length::Indefinite) => rule.place == Place::Everywhere,
-        (SetBy::You, Length::Until { .. } | Length::UntilScheduleTurns { until: Some(_) })
+        (
+            SetBy::You,
+            Length::Until { .. }
+            | Length::UntilScheduleTurns {
+                end: RuleEnd::At(_),
+            },
+        )
         | (SetBy::OutsideChange, Length::UntilScheduleTurns { .. }) => true,
-        (SetBy::You, Length::UntilScheduleTurns { until: None })
+        (
+            SetBy::You,
+            Length::UntilScheduleTurns {
+                end: RuleEnd::NextTurn | RuleEnd::Never,
+            },
+        )
         | (SetBy::OutsideChange, Length::Indefinite | Length::Until { .. })
         | (SetBy::Config | SetBy::Trial, _) => false,
     }

@@ -362,7 +362,7 @@ mod tests {
         reply.send(Ok(Done::Rules(Vec::new()))).unwrap();
         assert_eq!(
             response.join().unwrap(),
-            Response::Ok(Payload::Rules(Vec::new()))
+            Response::Ok(Payload::Done(Done::Rules(Vec::new())))
         );
     }
 
@@ -701,7 +701,7 @@ mod tests {
 
         assert!(matches!(
             response.join().unwrap(),
-            Response::Ok(Payload::Decision(_))
+            Response::Ok(Payload::Done(Done::Decision(_)))
         ));
         assert_eq!(
             outcomes.recv_timeout(Duration::from_secs(5)).unwrap().0,

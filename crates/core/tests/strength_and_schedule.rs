@@ -10,7 +10,7 @@
 mod common;
 
 use nightcap_core::{Effect, Fact, Scenario, Staged, SwitchedBy};
-use nightcap_protocol::{Command, Payload, Refusal, Response, Schedule, TimeOfDay};
+use nightcap_protocol::{Command, Done, Payload, Refusal, Response, Schedule, TimeOfDay};
 
 use common::{
     at, custom_hours, launch, noon, on_by_the_schedule, refusal, report_night_shift, reported,
@@ -64,7 +64,10 @@ fn strength_sets_it_and_answers_with_the_decision() {
             commit: true
         }]
     );
-    assert_eq!(response, Response::Ok(Payload::Decision(decision)));
+    assert_eq!(
+        response,
+        Response::Ok(Payload::Done(Done::Decision(decision)))
+    );
 }
 
 #[test]
@@ -128,7 +131,10 @@ fn set_schedule_writes_it_and_answers_with_the_decision() {
             schedule: custom_hours()
         }]
     );
-    assert_eq!(response, Response::Ok(Payload::Decision(decision)));
+    assert_eq!(
+        response,
+        Response::Ok(Payload::Done(Done::Decision(decision)))
+    );
 }
 
 #[test]

@@ -298,14 +298,15 @@ pub enum Response {
 impl From<Result<Done, Refusal>> for Response {
     fn from(answer: Result<Done, Refusal>) -> Self {
         match answer {
-            Ok(done) => Self::Ok(Payload::from(done)),
+            Ok(done) => Self::Ok(Payload::Done(done)),
             Err(refusal) => Self::Refused(refusal),
         }
     }
 }
 
 /// What a command did, the same whoever sent it, the app or the CLI (ADR-0002).
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+#[serde(rename_all = "snake_case")]
 pub enum Done {
     /// The decision it leads to.
     Decision(Decision),
@@ -317,33 +318,17 @@ pub enum Done {
     UpdateCheckStarted,
 }
 
-impl From<Done> for Payload {
-    fn from(done: Done) -> Self {
-        match done {
-            Done::Decision(decision) => Self::Decision(decision),
-            Done::RuleAdded { rule, decision } => Self::RuleAdded { rule, decision },
-            Done::Rules(rules) => Self::Rules(rules),
-            Done::UpdateCheckStarted => Self::UpdateCheckStarted,
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Payload {
     /// The queries' answers, in the order asked.
     Answers(Vec<Answer>),
-    /// The apps' and sites' indefinite rules after a reload, as the rules query lists them.
-    Rules(Vec<ListedRule>),
-    /// What a command leads to.
-    Decision(Decision),
-    /// What adding a rule did, and the decision it leads to.
-    RuleAdded { rule: RuleAdded, decision: Decision },
-    /// Sparkle is checking; it shows what it finds in its own window.
-    UpdateCheckStarted,
+    /// What a command did.
+    Done(Done),
 }
 
-/// Night Shift as the shell last reported it, and its schedule (ADR-0014).
+/// Night Shift as the shell last reported it, and its schedule (ADR-0014). While it's
+/// unavailable, nothing else about it is known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 pub struct NightShiftState {
     pub state: NightShift,
@@ -597,21 +582,74 @@ pub enum Length {
     /// Until it's taken off.
     Indefinite,
     /// Until the schedule next turns Night Shift the other way: when it ends for an on, when it
-    /// starts for an off. None while no turn is known, as with no schedule, or before macOS has
-    /// the sun times.
-    UntilScheduleTurns { until: Option<Timestamp> },
+    /// starts for an off.
+    UntilScheduleTurns {
+        #[serde(flatten)]
+        end: RuleEnd,
+    },
     /// Until a time.
     Until { until: Timestamp },
 }
 
 #[uniffi::export]
 impl Length {
-    /// When a rule of this length ends, if it has an end.
-    pub fn end(&self) -> Option<Timestamp> {
+    /// When a rule of this length ends.
+    pub fn end(&self) -> RuleEnd {
         match self {
-            Self::Indefinite => None,
-            Self::UntilScheduleTurns { until } => *until,
-            Self::Until { until } => Some(*until),
+            Self::Indefinite => RuleEnd::Never,
+            Self::UntilScheduleTurns { end } => *end,
+            Self::Until { until } => RuleEnd::At(*until),
+        }
+    }
+}
+
+/// When a rule ends, as far as is known (ADR-0018).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+#[serde(from = "WrittenEnd", into = "WrittenEnd")]
+pub enum RuleEnd {
+    At(Timestamp),
+    /// As the schedule next turns Night Shift the other way, at a time that isn't known yet, as
+    /// before macOS has the sun times.
+    NextTurn,
+    /// Only as it's taken off: an indefinite rule, or one until the schedule turns with no
+    /// schedule.
+    Never,
+}
+
+impl RuleEnd {
+    /// The time it ends at, once that's known.
+    pub fn at(self) -> Option<Timestamp> {
+        match self {
+            Self::At(at) => Some(at),
+            Self::NextTurn | Self::Never => None,
+        }
+    }
+}
+
+/// How `RuleEnd` is written, on the wire and in `state.json`. A Nightcap that doesn't know
+/// `turn_unknown` reads `until` alone, so `state.json` stays readable after a downgrade.
+#[derive(Serialize, Deserialize)]
+struct WrittenEnd {
+    until: Option<Timestamp>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    turn_unknown: bool,
+}
+
+impl From<RuleEnd> for WrittenEnd {
+    fn from(end: RuleEnd) -> Self {
+        Self {
+            until: end.at(),
+            turn_unknown: end == RuleEnd::NextTurn,
+        }
+    }
+}
+
+impl From<WrittenEnd> for RuleEnd {
+    fn from(written: WrittenEnd) -> Self {
+        match written.until {
+            Some(at) => Self::At(at),
+            None if written.turn_unknown => Self::NextTurn,
+            None => Self::Never,
         }
     }
 }
@@ -871,7 +909,7 @@ impl CheckDetail {
 pub enum NightShiftDetail {
     /// Night Shift works on this Mac, with the schedule the Night Shift query answers.
     Available,
-    /// This Mac has no Night Shift.
+    /// This Mac has no Night Shift, or macOS doesn't say how it stands.
     Unavailable,
     /// macOS has sunset to sunrise set aside, and the schedule off, while Location Services is
     /// off.
@@ -1125,7 +1163,8 @@ impl fmt::Display for OnOff {
     }
 }
 
-/// Night Shift as last observed.
+/// Night Shift as last observed: unavailable until macOS first reports it, and while it can't be
+/// read.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum NightShift {
@@ -1238,7 +1277,8 @@ pub enum NotificationPermission {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum Refusal {
-    /// This Mac has no Night Shift, which the command needs.
+    /// Night Shift, which the command needs, is unavailable: this Mac has none, or macOS doesn't
+    /// say how it stands.
     NightShiftUnavailable,
     /// Night Shift works, but its strength can't be read or set on this Mac.
     StrengthUnavailable,
@@ -1254,6 +1294,9 @@ pub enum Refusal {
     Passed,
     /// Until the schedule turns, with no schedule to wait for.
     NoSchedule,
+    /// Until the schedule turns, while its next turn isn't known, as before macOS has the sun
+    /// times.
+    TurnNotKnown,
     /// Only everywhere's indefinite rule is set: an app's or a site's is added as a rule.
     IndefiniteIsAdded,
     /// The config's rule for the app or domain says the other way, and only the config changes
@@ -1585,7 +1628,9 @@ mod tests {
                 }],
                 temporary: vec![Rule {
                     place: Place::Everywhere,
-                    length: Length::UntilScheduleTurns { until: None },
+                    length: Length::UntilScheduleTurns {
+                        end: RuleEnd::NextTurn,
+                    },
                     set_by: SetBy::OutsideChange,
                     ..figma_rule()
                 }],
@@ -1656,17 +1701,17 @@ mod tests {
                 RuleAdded::AlreadySays { set_by },
             ]
         })
-        .map(|rule| Payload::RuleAdded {
+        .map(|rule| Done::RuleAdded {
             rule,
             decision: decision(),
         });
-        let payloads = added.chain([
-            Payload::Decision(decision()),
-            Payload::Rules(Vec::new()),
-            Payload::UpdateCheckStarted,
+        let answers = added.chain([
+            Done::Decision(decision()),
+            Done::Rules(Vec::new()),
+            Done::UpdateCheckStarted,
         ]);
-        for payload in payloads {
-            round_trip(Response::Ok(payload));
+        for done in answers {
+            round_trip(Response::Ok(Payload::Done(done)));
         }
         let refusals = file_errors()
             .into_iter()
@@ -1690,6 +1735,7 @@ mod tests {
                 },
                 Refusal::Passed,
                 Refusal::NoSchedule,
+                Refusal::TurnNotKnown,
                 Refusal::IndefiniteIsAdded,
                 Refusal::ConfigSays {
                     identity: figma(),
@@ -1769,9 +1815,14 @@ mod tests {
     fn listed_rules_read_back_with_every_length() {
         let lengths = [
             Length::Indefinite,
-            Length::UntilScheduleTurns { until: None },
             Length::UntilScheduleTurns {
-                until: Some(at("2026-10-16T05:50:47Z")),
+                end: RuleEnd::Never,
+            },
+            Length::UntilScheduleTurns {
+                end: RuleEnd::NextTurn,
+            },
+            Length::UntilScheduleTurns {
+                end: RuleEnd::At(at("2026-10-16T05:50:47Z")),
             },
             Length::Until {
                 until: at("2026-10-16T19:30:00Z"),
@@ -1804,6 +1855,23 @@ mod tests {
                     });
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_turn_that_isnt_known_yet_is_written_beside_the_end_other_nightcaps_read() {
+        for (end, written) in [
+            (
+                RuleEnd::At(at("2026-10-17T05:00:00Z")),
+                r#"{"until_schedule_turns":{"until":"2026-10-17T05:00:00Z"}}"#,
+            ),
+            (RuleEnd::Never, r#"{"until_schedule_turns":{"until":null}}"#),
+            (
+                RuleEnd::NextTurn,
+                r#"{"until_schedule_turns":{"until":null,"turn_unknown":true}}"#,
+            ),
+        ] {
+            assert_eq!(json(&Length::UntilScheduleTurns { end }), written);
         }
     }
 

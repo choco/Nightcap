@@ -42,6 +42,11 @@ struct NightShiftWrites {
         unshown.last.map { $0.at.duration(to: now) >= Self.retryInterval } ?? false
     }
 
+    /// Whether the last write is one no report has shown that would still count as Nightcap's.
+    func claimed(now: SuspendingClock.Instant) -> Bool {
+        unshown.last.map { $0.at.duration(to: now) < Self.claim } ?? false
+    }
+
     /// Whose write a report of Night Shift `enabled`, marked as written at `writtenAt` and read at
     /// `now`, is the first to show.
     mutating func report(enabled: Bool, writtenAt: Date?, now: SuspendingClock.Instant) -> SwitchedBy {

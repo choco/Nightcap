@@ -8,7 +8,7 @@ use nightcap_protocol::{
     ConfigFileDetail, Decision, FileError, FrontWatch, Hello, IdentityError, Install, IoFailure,
     Lasting, Length, ListedRule, NightShift, NightShiftDetail, NotSelfManaged,
     NotificationPermission, NotificationsDetail, OnOff, OpenAtLoginDetail, PROTOCOL_VERSION, Place,
-    Problem, Reason, Refusal, Rule, RuleAdded, RuleIdentity, Schedule, SetBy, TrialState,
+    Problem, Reason, Refusal, Rule, RuleAdded, RuleEnd, RuleIdentity, Schedule, SetBy, TrialState,
     ValueType,
 };
 
@@ -108,7 +108,7 @@ fn source(set_by: SetBy) -> &'static str {
 pub(crate) fn check(detail: &CheckDetail) -> String {
     match detail {
         CheckDetail::NightShift(NightShiftDetail::Unavailable) => {
-            "Night Shift isn’t available on this Mac.".to_owned()
+            "Night Shift isn’t available.".to_owned()
         }
         CheckDetail::NightShift(NightShiftDetail::SetAside) => {
             "Sunset to sunrise needs Location Services, so macOS turned the schedule off until it’s back on."
@@ -276,13 +276,17 @@ fn value_type(value: ValueType) -> &'static str {
 /// Why Nightcap refused what the CLI asked, as it reads after "error: ".
 pub(crate) fn refusal(refusal: &Refusal) -> String {
     match refusal {
-        Refusal::NightShiftUnavailable => "Night Shift isn't available on this Mac".to_owned(),
+        Refusal::NightShiftUnavailable => "Night Shift isn't available".to_owned(),
         Refusal::StrengthUnavailable => {
             "Night Shift's strength can't be read on this Mac".to_owned()
         }
         Refusal::TooLong { length } => format!("{length:#} is too long"),
         Refusal::Passed => "that time has passed".to_owned(),
         Refusal::NoSchedule => "there's no schedule to wait for".to_owned(),
+        Refusal::TurnNotKnown => {
+            "macOS hasn't worked out sunrise and sunset yet, so when the schedule turns isn't known"
+                .to_owned()
+        }
         Refusal::ConfigSays { identity, says } => {
             format!("{identity} comes from the config, which says {says}; change it there")
         }
@@ -568,7 +572,10 @@ pub(crate) fn status(report: &Report, zone: &TimeZone) -> Vec<String> {
         NightShift::On => Some(OnOff::On),
         NightShift::Off => Some(OnOff::Off),
     };
-    if says_state
+    // What decides acts on nothing while Night Shift is unavailable.
+    if night_shift.state == NightShift::Unavailable {
+        lines.push(format!("Night Shift: {state}"));
+    } else if says_state
         && front
             .decision
             .state
@@ -679,12 +686,14 @@ fn until(transition: Option<Timestamp>, zone: &TimeZone) -> String {
     })
 }
 
-/// How long something lasts, as it reads after what it says: " until 22:00" in `zone` when it
-/// has an end, else " until you turn it off" with `back_to` off.
-fn until_end(end: Option<Timestamp>, back_to: OnOff, zone: &TimeZone) -> String {
+/// How long something lasts, as it reads after what it says: " until 22:00" in `zone` once its end
+/// is known, " until the schedule turns it off" with `back_to` off until then, and " until you turn
+/// it off" where it has none.
+fn until_end(end: RuleEnd, back_to: OnOff, zone: &TimeZone) -> String {
     match end {
-        Some(end) => format!(" until {}", moment(end, zone)),
-        None => format!(" until you turn it {back_to}"),
+        RuleEnd::At(end) => format!(" until {}", moment(end, zone)),
+        RuleEnd::NextTurn => format!(" until the schedule turns it {back_to}"),
+        RuleEnd::Never => format!(" until you turn it {back_to}"),
     }
 }
 
@@ -778,7 +787,7 @@ mod tests {
                         figma_app(),
                         OnOff::On,
                         Length::UntilScheduleTurns {
-                            until: Some(at("2026-10-17T05:00:00Z"))
+                            end: RuleEnd::At(at("2026-10-17T05:00:00Z"))
                         }
                     )),
                     Reason::Rule(figma.clone()),
@@ -864,14 +873,14 @@ mod tests {
     #[test]
     fn a_snoozed_rule_reads_until_its_snooze_ends() {
         let zone = TimeZone::get("Europe/Zurich").unwrap();
-        let snoozed = |until| {
+        let snoozed = |end| {
             rule(
                 &ListedRule {
                     rule: indefinite("app:com.figma.Desktop", OnOff::Off, SetBy::Config),
                     snooze: Some(Rule {
                         place: Place::App("com.figma.Desktop".parse().unwrap()),
                         says: OnOff::On,
-                        length: Length::UntilScheduleTurns { until },
+                        length: Length::UntilScheduleTurns { end },
                         set_by: SetBy::OutsideChange,
                     }),
                 },
@@ -880,11 +889,15 @@ mod tests {
         };
 
         assert_eq!(
-            snoozed(Some("2026-10-17T05:00:00Z".parse().unwrap())),
+            snoozed(RuleEnd::At("2026-10-17T05:00:00Z".parse().unwrap())),
             "app:com.figma.Desktop (config rule, off, snoozed until 07:00)"
         );
         assert_eq!(
-            snoozed(None),
+            snoozed(RuleEnd::NextTurn),
+            "app:com.figma.Desktop (config rule, off, snoozed until the schedule turns it off)"
+        );
+        assert_eq!(
+            snoozed(RuleEnd::Never),
             "app:com.figma.Desktop (config rule, off, snoozed until you turn it off)"
         );
     }
@@ -894,7 +907,7 @@ mod tests {
         for (found, said) in [
             (
                 CheckDetail::NightShift(NightShiftDetail::Unavailable),
-                "Night Shift isn’t available on this Mac.",
+                "Night Shift isn’t available.",
             ),
             (
                 CheckDetail::NightShift(NightShiftDetail::SetAside),
@@ -1092,6 +1105,11 @@ mod tests {
                     length: jiff::SignedDuration::from_mins(90),
                 },
                 "1h 30m is too long",
+            ),
+            (Refusal::NoSchedule, "there's no schedule to wait for"),
+            (
+                Refusal::TurnNotKnown,
+                "macOS hasn't worked out sunrise and sunset yet, so when the schedule turns isn't known",
             ),
             (
                 Refusal::ConfigSays {
@@ -1365,6 +1383,36 @@ mod tests {
                     "app:com.figma.Desktop: on until you turn it off",
                     "Everywhere: on until you turn it off",
                 ]
+            );
+        }
+
+        #[test]
+        fn status_says_a_rule_whose_turn_isnt_known_yet_lasts_until_the_schedule_turns_it_back() {
+            let status = |enabled, switched_by| Fact::StatusChanged {
+                enabled,
+                schedule: Schedule::SunsetToSunrise,
+                sun_schedule_set_aside: false,
+                written_at: None,
+                switched_by,
+            };
+            // Before macOS has the sun times.
+            let scenario = Scenario::at("2026-10-16T12:00:00+02:00".parse().unwrap())
+                .then(status(false, SwitchedBy::Schedule))
+                .then(status(true, SwitchedBy::Outside));
+
+            assert_eq!(
+                shown(scenario)[1],
+                "Night Shift: on until the schedule turns it off"
+            );
+        }
+
+        #[test]
+        fn status_says_only_that_night_shift_is_unavailable_while_it_cant_be_read() {
+            let lines = shown(on_figma().then(Fact::StatusUnavailable));
+
+            assert_eq!(
+                lines[1..3],
+                ["Night Shift: unavailable", "Schedule: unknown"]
             );
         }
 

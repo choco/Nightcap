@@ -16,7 +16,7 @@ use nightcap_core::{AppCommand, Effect, Fact, File, Outcome, Scenario, Staged, S
 use nightcap_protocol::{
     AllowedBrowsers, Answer, Check, CheckDetail, CheckKind, CheckState, Command, Front, Lasting,
     Length, ListedRule, NotificationPermission, OnOff, Payload, Place, PlaceInFront, Query,
-    Refusal, Request, Response, Rule, RuleIdentity, Rules, Schedule, SetBy, TimeOfDay,
+    Refusal, Request, Response, Rule, RuleEnd, RuleIdentity, Rules, Schedule, SetBy, TimeOfDay,
 };
 
 /// A config whose one rule keeps Figma off.
@@ -409,16 +409,19 @@ pub(crate) fn yours(place: Place, says: OnOff, length: Length) -> Rule {
     }
 }
 
-/// A rule an outside change set, until the schedule turns at `until`, if it has a turn.
-pub(crate) fn adopted(place: Place, says: OnOff, until: Option<&str>) -> Rule {
+/// A rule an outside change set until the schedule turns, which ends it at `end`.
+pub(crate) fn adopted(place: Place, says: OnOff, end: RuleEnd) -> Rule {
     Rule {
         place,
         says,
-        length: Length::UntilScheduleTurns {
-            until: until.map(at),
-        },
+        length: Length::UntilScheduleTurns { end },
         set_by: SetBy::OutsideChange,
     }
+}
+
+/// The end of a rule until the schedule turns, at `instant`.
+pub(crate) fn turns_at(instant: &str) -> RuleEnd {
+    RuleEnd::At(at(instant))
 }
 
 /// Until `instant`.
@@ -429,7 +432,7 @@ pub(crate) fn until(instant: &str) -> Length {
 /// Until the schedule turns, at `instant`.
 pub(crate) fn until_turn(instant: &str) -> Length {
     Length::UntilScheduleTurns {
-        until: Some(at(instant)),
+        end: turns_at(instant),
     }
 }
 

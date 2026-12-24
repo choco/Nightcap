@@ -9,6 +9,7 @@ use nightcap_protocol::{OnOff, Place};
 use serde::{Deserialize, Serialize};
 
 use crate::rules::KeptRule;
+use crate::server::state::Left;
 use crate::storage::config::NightShiftConfig;
 use crate::storage::file::{self, Files, Owned};
 
@@ -49,6 +50,14 @@ pub(crate) struct Persisted {
 }
 
 impl Persisted {
+    /// Where the run that saved it left Night Shift.
+    pub(crate) fn left(&self) -> Option<Left> {
+        self.night_shift.map(|state| Left {
+            state,
+            until: self.until,
+        })
+    }
+
     /// Drops what ended while Nightcap wasn't running, by the ends the file has, and has a rule
     /// that doesn't say since when it waits on the schedule wait from `now`. An end that has
     /// passed ends its rule even before the schedule and the sun times are known.
@@ -59,7 +68,7 @@ impl Persisted {
         }
         self.rules = std::mem::take(&mut self.rules)
             .into_iter()
-            .filter(|kept| kept.rule.length.end().is_none_or(|end| end > now))
+            .filter(|kept| kept.rule.length.end().at().is_none_or(|end| end > now))
             .map(|kept| kept.waiting_from(now))
             .collect();
     }
@@ -124,7 +133,7 @@ impl Store {
 mod tests {
     use std::path::Path;
 
-    use nightcap_protocol::{Length, Rule, Schedule, SetBy, TimeOfDay};
+    use nightcap_protocol::{Length, Rule, RuleEnd, Schedule, SetBy, TimeOfDay};
 
     use super::*;
     use crate::storage::file::{Memory, Paths};
@@ -158,7 +167,7 @@ mod tests {
     fn saved_state_loads_back() {
         let store = Store::new(holding(None));
         let morning = Length::UntilScheduleTurns {
-            until: Some(at("2026-10-17T07:00:00+02:00")),
+            end: RuleEnd::At(at("2026-10-17T07:00:00+02:00")),
         };
         let state = Persisted {
             rules: vec![

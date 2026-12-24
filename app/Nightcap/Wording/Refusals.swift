@@ -11,7 +11,7 @@ extension Wording {
     /// refusal is about: "Your config’s rule for Figma keeps Night Shift off. Change it there."
     func refusal(_ refusal: Refusal, naming name: (RuleIdentity) -> String) -> String {
         switch refusal {
-        case .nightShiftUnavailable: text("Night Shift isn’t available on this Mac.")
+        case .nightShiftUnavailable: text("Night Shift isn’t available.")
         case .strengthUnavailable: text("Night Shift’s strength can’t be read on this Mac.")
         case .strengthOutOfRange(let strength): text("A strength is 0 to 100, not \(Int(strength)).")
         case .notATimeOfDay: text("Custom hours are times of day.")
@@ -19,6 +19,8 @@ extension Wording {
         case .tooLong: text("That length is too long.")
         case .passed: text("That time has passed.")
         case .noSchedule: text("There’s no schedule to wait for.")
+        case .turnNotKnown:
+            text("macOS hasn’t worked out sunrise and sunset.") + " " + text("When the schedule turns isn’t known yet.")
         case .indefiniteIsAdded: text("Only everywhere is set for good: an app or a site gets a rule instead.")
         case .configSays(let identity, .on):
             text("Your config’s rule for \(name(identity)) keeps Night Shift on.") + " " + text("Change it there.")

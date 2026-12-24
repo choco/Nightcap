@@ -3,7 +3,7 @@
 
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{SignedDuration, Timestamp, civil};
-use nightcap_protocol::{OnOff, Schedule, TimeOfDay};
+use nightcap_protocol::{OnOff, RuleEnd, Schedule, TimeOfDay};
 
 use crate::TintPoint;
 use crate::tint;
@@ -211,6 +211,16 @@ impl Timeline {
             return Some(first);
         }
         self.next_transition(first)
+    }
+
+    /// When a rule saying `state` that waits since `since` for the schedule to turn ends: at that
+    /// turn, once it can be placed, and never with the schedule off.
+    pub(crate) fn turn(&self, since: Timestamp, state: OnOff) -> RuleEnd {
+        match (self.next_turn(since, state), self.schedule) {
+            (Some(turn), _) => RuleEnd::At(turn),
+            (None, Some(CheckedSchedule::Off)) => RuleEnd::Never,
+            (None, _) => RuleEnd::NextTurn,
+        }
     }
 }
 

@@ -128,7 +128,7 @@ extension Wording {
                 }
             }
         }
-        let line = change(temporary.state, until: temporary.until)
+        let line = change(temporary.state, until: temporary.end)
         return rule.map { rule in text("\(line), then \(whose(rule.setBy))") } ?? line
     }
 }

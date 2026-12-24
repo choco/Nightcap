@@ -8,6 +8,12 @@ struct NightShiftItemWordingTests {
         #expect(try staged("2026-10-16T12:00:00+02:00").line == "Unavailable")
     }
 
+    @Test func nightShiftThatCantBeReadIsUnavailableUntilItCan() throws {
+        #expect(try onByTheSchedule(.fact(.statusUnavailable)).line == "Unavailable")
+        #expect(
+            try onByTheSchedule(.fact(.statusUnavailable), reported(true)).line == "Following the schedule until 07:00")
+    }
+
     @Test func withNoScheduleTheLineSaysSo() throws {
         #expect(try staged("2026-10-16T12:00:00+02:00", reported(false, .off)).line == "No schedule")
     }
@@ -48,8 +54,20 @@ struct NightShiftItemWordingTests {
         #expect(snoozedSite.line == "On at figma.com until 07:00")
     }
 
-    /// Without the sun times, an outside change holds the app or site in front with no end.
-    @Test func anOutsideChangeWithNoEndAtAnAppOrSiteLastsUntilYouTurnItBack() throws {
+    @Test func anOutsideChangeWithNoScheduleAtAnAppOrSiteLastsUntilYouTurnItBack() throws {
+        let app = try staged(
+            "2026-10-16T23:00:00+02:00", config: "[rules.off]\napp = [\"com.figma.Desktop\"]\n",
+            reported(true, .off), front("com.figma.Desktop"),
+            written(false, .off, at: "2026-10-16T23:00:00+02:00"),
+            written(true, .off, at: "2026-10-16T23:00:30+02:00"))
+
+        #expect(app.line == "On in Figma until you turn it off")
+    }
+
+    @Test func anOutsideChangeBeforeTheSunTimesAreKnownLastsUntilTheScheduleTurnsItBack() throws {
+        let everywhere = try staged(
+            "2026-10-16T23:00:00+02:00", reported(true, .sunsetToSunrise),
+            written(false, .sunsetToSunrise, at: "2026-10-16T23:00:00+02:00"))
         let app = try staged(
             "2026-10-16T23:00:00+02:00", config: "[rules.off]\napp = [\"com.figma.Desktop\"]\n",
             reported(true, .sunsetToSunrise), front("com.figma.Desktop"),
@@ -61,8 +79,9 @@ struct NightShiftItemWordingTests {
             host("figma.com"), written(true, .sunsetToSunrise, at: "2026-10-16T12:00:00+02:00"),
             written(false, .sunsetToSunrise, at: "2026-10-16T12:00:30+02:00"))
 
-        #expect(app.line == "On in Figma until you turn it off")
-        #expect(site.line == "Off at figma.com until you turn it on")
+        #expect(app.line == "On in Figma until the schedule turns it off")
+        #expect(site.line == "Off at figma.com until the schedule turns it on")
+        #expect(everywhere.line == "Off until the schedule turns it on")
     }
 
     @Test func aRuleSaysWhereAndWhoseItIs() throws {
