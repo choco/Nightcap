@@ -28,7 +28,7 @@ jobs:
         run: test "v$(scripts/version)" = "$GITHUB_REF_NAME"
       - name: Check CHANGELOG.md has the release's notes
         run: scripts/release-notes >/dev/null
-      - run: sudo xcode-select --switch /Applications/Xcode_27.0.app
+      - run: sudo xcode-select --switch /Applications/Xcode_27.3.app
       - run: scripts/build-core --release
       - run: scripts/build-app --release
       - name: Import the signing certificate

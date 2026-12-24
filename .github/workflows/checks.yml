@@ -52,7 +52,7 @@ jobs:
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: sudo xcode-select --switch /Applications/Xcode_27.0.app
+      - run: sudo xcode-select --switch /Applications/Xcode_27.3.app
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       # Clippy and rustdoc reach the code behind cfg(target_os = "macos") only here. The Swift
       # checks build the debug core and the dev build, whose strings the catalog must hold.
