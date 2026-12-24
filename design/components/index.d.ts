@@ -91,7 +91,8 @@ declare class Shortcut extends HTMLElement {
   disconnectedCallback(): void;
 }
 /** `<nightcap-theme-switch>` (`ThemeSwitch`): its buttons, each with the choice it makes as
- *  `data-choice`, show the page's appearance choice and make it. */
+ *  `data-choice`, make the page's appearance choice and show it, whoever made it: the root's
+ *  `data-theme`, or the system's without one. */
 declare class ThemeSwitch extends HTMLElement {
   #private;
   connectedCallback(): void;

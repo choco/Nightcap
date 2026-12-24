@@ -75,7 +75,8 @@ function textStyles(tokens: Tokens): string[] {
 /** The design system's tokens as CSS: the fonts, the colours as variables on :root, light-dark()
  *  picking each theme's by the colour scheme, which is dark for the dark system appearance unless
  *  the page was set to light, and for an explicit dark choice, and always on a night panel
- *  (`.night`); then the spacing, radii, shadows, families and text styles as variables, and each
+ *  (`.night`), but light on paper, and `only light`, or Safari's Adaptive Dark Mode darkens a page
+ *  set to light while the system is dark; then the spacing, radii, shadows, families and text styles as variables, and each
  *  text style as a class of its name, in the components layer, so a component's own module sets
  *  over it. */
 function tokensCss(tokens: Tokens): string {
@@ -87,10 +88,12 @@ function tokensCss(tokens: Tokens): string {
 			(font) =>
 				`@font-face{font-family:"${font.family}";src:url("../../../design/${font.file}") format("woff2");font-weight:${font.weight};font-style:${font.style};font-display:swap}`,
 		),
-		`:root{${colours.map((token) => `--${token.name}:${themed(token)}`).join(";")};color-scheme:light}`,
+		`:root{${colours.map((token) => `--${token.name}:${themed(token)}`).join(";")};color-scheme:only light}`,
+		"@media screen{",
 		`@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme:dark}}`,
 		`:root[data-theme="dark"]{color-scheme:dark}`,
 		night(colours),
+		"}",
 		`:root{${[
 			...[
 				...tokens.spacing.tokens,

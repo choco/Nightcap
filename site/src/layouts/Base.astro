@@ -15,12 +15,6 @@ const url = listed && new URL(listed.path, Astro.site);
 <html lang="en">
 	<head>
 		<meta charset="utf-8" />
-		{/* The saved appearance, before the stylesheets, which a script after them would wait for. */}
-		<script is:inline define:vars={{ key: THEME_KEY }}>
-			const theme = localStorage.getItem(key);
-			if (theme === "light" || theme === "dark")
-				document.documentElement.dataset.theme = theme;
-		</script>
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<title>{title}</title>
 		<meta name="color-scheme" content="light dark" />
@@ -44,16 +38,38 @@ const url = listed && new URL(listed.path, Astro.site);
 				<meta name="robots" content="noindex" />
 			)
 		}
-		{/* The browser's bars in the sky's colour, by the system's appearance. */}
+		{/* The browser's bars in the sky's colour, by the page's appearance. */}
 		{
 			SKY.map(({ theme, color }) => (
 				<meta
 					name="theme-color"
 					content={color}
 					media={`(prefers-color-scheme: ${theme})`}
+					data-scheme={theme}
 				/>
 			))
 		}
+		{/* The appearance: the root's data-theme, and the theme-color that goes with it. After those
+		    tags, which it sets, and before the stylesheets, which a script after them would wait for. */}
+		<script is:inline define:vars={{ key: THEME_KEY }}>
+			const { dataset } = document.documentElement;
+			new MutationObserver(() => {
+				for (const meta of document.querySelectorAll("[data-scheme]")) {
+					const { scheme } = meta.dataset;
+					if (!dataset.theme) meta.media = `(prefers-color-scheme: ${scheme})`;
+					else meta.media = dataset.theme === scheme ? "all" : "not all";
+				}
+			}).observe(document.documentElement, { attributeFilter: ["data-theme"] });
+			const apply = () => {
+				const saved = localStorage.getItem(key);
+				if (saved === "light" || saved === "dark") dataset.theme = saved;
+				else delete dataset.theme;
+			};
+			addEventListener("storage", apply);
+			addEventListener("pageshow", (event) => event.persisted && apply());
+			// Last, as it throws where storage is refused (blocked site data).
+			apply();
+		</script>
 		<link rel="icon" href="/icon.svg" type="image/svg+xml" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 		{/* So the headline doesn't wait for the stylesheet to ask for its face. */}

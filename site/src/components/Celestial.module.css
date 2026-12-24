@@ -20,7 +20,7 @@
 .moon {
 	display: none;
 }
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
 	:global(:root:not([data-theme="light"])) .moon {
 		display: block;
 	}
@@ -28,11 +28,13 @@
 		display: none;
 	}
 }
-:global(:root[data-theme="dark"]) .moon {
-	display: block;
-}
-:global(:root[data-theme="dark"]) .sun {
-	display: none;
+@media screen {
+	:global(:root[data-theme="dark"]) .moon {
+		display: block;
+	}
+	:global(:root[data-theme="dark"]) .sun {
+		display: none;
+	}
 }
 .ring {
 	position: absolute;
