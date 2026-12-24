@@ -67,8 +67,9 @@ declare class Year extends HTMLElement {
  *  The circle follows the pointer, staying under it through scrolling. After 2.5 s still, it
  *  wanders over the lens area (`data-lens-area`) of the section (`data-lens-section`) most in
  *  view, or, on phones, which have no pointer to steer it, over the page's first lens area, the
- *  hero's scene. Following, the lens eases the circle towards the pointer each frame until it
- *  arrives. Wandering, it glides there and sways, 32% of the area either side, as animations the
+ *  hero's scene. Following, the circle eases towards the pointer: Safari runs the page's frames at
+ *  60 a second, so each gives the browser the way ahead as an animation, which it draws at the
+ *  screen's own rate and through a late frame. Wandering, it glides there and sways, 32% of the area either side, as animations the
  *  browser runs by itself, so a page at rest does no work for it. While the page's Night Shift is
  *  off, and on phones while the scene is out of view, there's nothing to see, and the lens
  *  rests. */
